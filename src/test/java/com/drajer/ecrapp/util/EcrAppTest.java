@@ -31,8 +31,6 @@ public class EcrAppTest {
           String.class);
     } catch (ResourceAccessException e) {
       Assertions.assertFalse(e.getMessage().toLowerCase().contains("read timed out"));
-    } catch (Exception e) {
-      Assertions.fail();
     }
   }
 

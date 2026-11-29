@@ -1,6 +1,7 @@
 package com.drajer.bsa.service.impl;
 
 import ca.uhn.fhir.parser.IParser;
+import com.drajer.bsa.auth.EhrTokenStorageMode;
 import com.drajer.bsa.dao.NotificationContextDao;
 import com.drajer.bsa.dao.impl.PublicHealthMessagesDaoImpl;
 import com.drajer.bsa.ehr.service.EhrQueryService;
@@ -12,6 +13,7 @@ import com.drajer.bsa.kar.model.KnowledgeArtifactRepositorySystem;
 import com.drajer.bsa.kar.model.KnowledgeArtifactStatus;
 import com.drajer.bsa.model.BsaTypes.BsaJobType;
 import com.drajer.bsa.model.BsaTypes.NotificationProcessingStatusType;
+import com.drajer.bsa.model.HealthcareSetting;
 import com.drajer.bsa.model.KarExecutionState;
 import com.drajer.bsa.model.KarProcessingData;
 import com.drajer.bsa.model.NotificationContext;
@@ -71,6 +73,9 @@ public class KarProcessorImpl implements KarProcessor {
   @Autowired NotificationContextDao ncDao;
 
   @Autowired HealthcareSettingsService hsService;
+
+  /** ecr.ehr.token.store: in-memory cache or the original database implementation. */
+  @Autowired EhrTokenStorageMode tokenStorage = EhrTokenStorageMode.memory();
 
   @Autowired PublicHealthMessagesDaoImpl phDao;
 
@@ -185,9 +190,9 @@ public class KarProcessorImpl implements KarProcessor {
 
     NotificationContext nc = null;
     PublicHealthMessage publicHealthMessage = null;
+    KarProcessingData kd = new KarProcessingData();
     try {
 
-      KarProcessingData kd = new KarProcessingData();
       KarExecutionState state =
           karExecutionStateService.getKarExecutionStateById(data.getKarExecutionStateId());
 
@@ -200,7 +205,12 @@ public class KarProcessorImpl implements KarProcessor {
           // Setup Processing data
           kd.setExecutionSequenceId(data.getJobId());
           kd.setNotificationContext(nc);
-          kd.setHealthcareSetting(hsService.getHealthcareSettingByUrl(state.getHsFhirServerUrl()));
+          HealthcareSetting hs = hsService.getHealthcareSettingByUrl(state.getHsFhirServerUrl());
+          if (tokenStorage.isInMemory()) {
+            // In-memory mode: nothing the token cache sets on the HealthcareSetting is saved.
+            hsService.markReadOnly(hs);
+          }
+          kd.setHealthcareSetting(hs);
           kd.setKar(knowledgeArtifactRepositorySystem.getById(state.getKarUniqueId()));
           kd.setxRequestId(data.getxRequestId());
           kd.setxCorrelationId(nc.getxCorrelationId());
