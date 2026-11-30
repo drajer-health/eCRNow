@@ -1644,10 +1644,12 @@ public class CdaFhirUtilities {
     return sb.toString();
   }
 
+
+
   /**
    * doseQuantity/@unit must be from the CDA UnitsOfMeasureCaseSensitive value set. Use the FHIR
-   * code if it is in the value set, else the code whose display matches the FHIR unit text, else no
-   * unit (unitless PQ). E.g. FHIR ucum-common {tbl} is not in the CDA value set.
+   * code if it is in the value set, else the code whose display matches the FHIR unit text, else
+   * {count} for dose-form units (e.g. {tbl}, {Capsule}, TAB), else no unit.
    */
   public static String getCdaUnitForDoseQuantity(Quantity dt) {
 
@@ -1668,11 +1670,50 @@ public class CdaFhirUtilities {
       }
     }
 
+    // Dose-form units (tablet, capsule, etc.) have no CDA equivalent; send as a count.
+    if (isDoseFormUnit(dt.getCode()) || isDoseFormUnit(dt.getUnit())) {
+      return DOSE_FORM_COUNT_UNIT;
+    }
+
     logger.debug(
         "doseQuantity unit code {} / unit {} not in UnitsOfMeasureCaseSensitive, omitting @unit",
         dt.getCode(),
         dt.getUnit());
     return "";
+  }
+
+  private static final String DOSE_FORM_COUNT_UNIT = "{count}";
+
+  private static final Set<String> DOSE_FORM_UNITS =
+      Set.of(
+          "tbl",
+          "tab",
+          "tablet",
+          "tablets",
+          "capsule",
+          "capsules",
+          "cap",
+          "pill",
+          "patch",
+          "package",
+          "scoop",
+          "spray",
+          "applicator",
+          "bottle",
+          "vial",
+          "dose",
+          "each",
+          "minidrp",
+          "drop",
+          "drops",
+          "puff");
+
+  private static boolean isDoseFormUnit(String unit) {
+    if (unit == null) {
+      return false;
+    }
+    String u = unit.replace("{", "").replace("}", "").trim().toLowerCase();
+    return DOSE_FORM_UNITS.contains(u);
   }
 
   public static String getBirthSexXml(String birthSex) {
