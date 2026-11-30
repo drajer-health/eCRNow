@@ -145,14 +145,14 @@ Before eCRNow can query an EHR FHIR server, it obtains an access token from the 
 
 | Condition | Effective mode |
 |---|---|
-| `ecr.ehr.token.store` not set | `database` |
-| `application.properties` supplied with this repository | `memory` |
+| `ecr.ehr.token.store` not set, or set to `database` (as in the supplied `application.properties`) | `database` |
+| `ecr.ehr.token.store=memory` | `memory` |
 | Any value other than `database` or `memory` | The application fails to start with a configuration error |
 
 The active mode is written to the application log at startup:
 
 ```text
-EHR access token storage: ecr.ehr.token.store=memory
+EHR access token storage: ecr.ehr.token.store=database
 ```
 
 ### Comparison
