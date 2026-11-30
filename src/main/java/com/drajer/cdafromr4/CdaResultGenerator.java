@@ -413,8 +413,11 @@ public class CdaResultGenerator {
       i++;
     }
 
-    if (report.hasSpecimen()) {
-      lrEntry.append(getSpecimenXml(report.getSpecimen(), data, details));
+    // Specimens of the report and of its result Observations; many EHRs reference the Specimen
+    // only from the result Observation. Each Specimen is written once.
+    List<Reference> specimenRefs = getSpecimenReferences(report, observations);
+    if (!specimenRefs.isEmpty()) {
+      lrEntry.append(getSpecimenXml(specimenRefs, data, details));
     }
 
     // End the Organizer and the entry.
@@ -1283,6 +1286,38 @@ public class CdaResultGenerator {
     }
 
     return sb.toString();
+  }
+
+  /**
+   * The Specimen references of a DiagnosticReport followed by those of its result Observations,
+   * each Specimen id once, in that order.
+   */
+  static List<Reference> getSpecimenReferences(
+      DiagnosticReport report, List<Observation> observations) {
+    List<Reference> refs = new ArrayList<>();
+    Set<String> ids = new HashSet<>();
+    if (report != null && report.hasSpecimen()) {
+      for (Reference r : report.getSpecimen()) {
+        addSpecimenReference(r, refs, ids);
+      }
+    }
+    if (observations != null) {
+      for (Observation obs : observations) {
+        if (obs != null && obs.hasSpecimen()) {
+          addSpecimenReference(obs.getSpecimen(), refs, ids);
+        }
+      }
+    }
+    return refs;
+  }
+
+  private static void addSpecimenReference(Reference r, List<Reference> refs, Set<String> ids) {
+    if (r != null && r.hasReference()) {
+      String id = r.getReferenceElement().getIdPart();
+      if (id != null && ids.add(id)) {
+        refs.add(r);
+      }
+    }
   }
 
   public static String getSpecimenXml(

@@ -1,7 +1,7 @@
 package com.drajer.ecrapp.config;
 
 import jakarta.servlet.Filter;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,31 +35,74 @@ public class WebSecurityConfig {
   @Value("#{'${security.whitelist-endpoints}'.split(',')}")
   private List<String> whitelistEndpoints;
 
-  @Bean
-  public CorsFilter corsFilter() {
-    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+  /**
+   * Origins allowed to call eCRNow from a browser, comma separated. {@code *} (the default) allows
+   * any origin; set trusted origins (for example {@code https://ecrnow-ui.example.org}) to restrict
+   * it. Empty allows no cross-origin calls.
+   */
+  @Value("${ecr.cors.allowed-origins:*}")
+  private String corsAllowedOrigins;
 
-    CorsConfiguration config = new CorsConfiguration();
-    config.setAllowedOrigins(List.of("*"));
-    config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-    config.setAllowedHeaders(List.of("*"));
+  @Value("${ecr.cors.allowed-methods:GET,POST,PUT,DELETE,OPTIONS}")
+  private String corsAllowedMethods;
 
-    source.registerCorsConfiguration("/**", config);
-    return new CorsFilter(source);
-  }
+  @Value("${ecr.cors.allowed-headers:*}")
+  private String corsAllowedHeaders;
 
+  @Value("${ecr.cors.max-age-seconds:3600}")
+  private long corsMaxAgeSeconds;
+
+  /**
+   * The single, global CORS policy for every endpoint, for the origins in ecr.cors.allowed-origins.
+   * Controllers do not declare {@code @CrossOrigin}.
+   */
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
 
+    List<String> origins = csv(corsAllowedOrigins);
+    List<String> methods = csv(corsAllowedMethods);
+    List<String> headers = csv(corsAllowedHeaders);
+
     CorsConfiguration config = new CorsConfiguration();
-    config.setAllowedOrigins(List.of("*"));
-    config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-    config.setAllowedHeaders(List.of("*"));
+    config.setAllowedOriginPatterns(origins);
+    config.setAllowedMethods(methods);
+    config.setAllowedHeaders(headers);
+    config.setAllowCredentials(false);
+    config.setMaxAge(corsMaxAgeSeconds);
+
+    if (origins.contains("*")) {
+      logger.warn(
+          "CORS allows any origin (ecr.cors.allowed-origins=*). Set trusted origins to restrict it.");
+    } else {
+      logger.info(
+          "CORS allowed origins: {}",
+          origins.isEmpty() ? "none (cross-origin calls blocked)" : origins);
+    }
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", config);
-
     return source;
+  }
+
+  /**
+   * Applies the same policy to the endpoints excluded from Spring Security (security.whitelist-
+   * endpoints), which the security filter chain's CORS handling does not see.
+   */
+  @Bean
+  public CorsFilter corsFilter(CorsConfigurationSource corsConfigurationSource) {
+    return new CorsFilter(corsConfigurationSource);
+  }
+
+  private static List<String> csv(String value) {
+    List<String> items = new ArrayList<>();
+    if (value != null) {
+      for (String item : value.split(",")) {
+        if (!item.isBlank()) {
+          items.add(item.trim());
+        }
+      }
+    }
+    return items;
   }
 
   @Bean

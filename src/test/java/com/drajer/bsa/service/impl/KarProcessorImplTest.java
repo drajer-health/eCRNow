@@ -174,6 +174,39 @@ public class KarProcessorImplTest {
   }
 
   @Test
+  public void applyKarForNotification_memoryTokenStore_marksTheHealthcareSettingReadOnly() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        karProcessor, "tokenStorage", com.drajer.bsa.auth.EhrTokenStorageMode.memory());
+    NotificationContext nc = buildNotificationContext("trigger-1");
+    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
+    when(kar.getActionsForTriggerEvent("trigger-1")).thenReturn(new HashSet<>());
+    when(kar.getVersionUniqueId()).thenReturn("kar-1|1.0");
+    KarProcessingData data = buildKarProcessingData(kar, nc);
+    com.drajer.bsa.model.HealthcareSetting hs = new com.drajer.bsa.model.HealthcareSetting();
+    data.setHealthcareSetting(hs);
+
+    karProcessor.applyKarForNotification(data);
+
+    verify(hsService, times(1)).markReadOnly(hs);
+  }
+
+  @Test
+  public void applyKarForNotification_databaseTokenStore_doesNotMarkReadOnly() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        karProcessor, "tokenStorage", com.drajer.bsa.auth.EhrTokenStorageMode.database());
+    NotificationContext nc = buildNotificationContext("trigger-1");
+    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
+    when(kar.getActionsForTriggerEvent("trigger-1")).thenReturn(new HashSet<>());
+    when(kar.getVersionUniqueId()).thenReturn("kar-1|1.0");
+    KarProcessingData data = buildKarProcessingData(kar, nc);
+    data.setHealthcareSetting(new com.drajer.bsa.model.HealthcareSetting());
+
+    karProcessor.applyKarForNotification(data);
+
+    verify(hsService, never()).markReadOnly(any());
+  }
+
+  @Test
   public void applyKarForNotification_existingPhmWithTriggerStatus_setsPreviousStatus() {
     NotificationContext nc = buildNotificationContext("trigger-1");
     KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
@@ -828,20 +861,6 @@ public class KarProcessorImplTest {
     karProcessor.applyKarForScheduledJob(data, buildTaskInstance(data), buildExecutionContext(0));
 
     verify(hsService).markReadOnly(hs);
-  }
-
-  @Test
-  public void applyKarForNotification_unchanged_doesNotTouchTheHealthcareSetting() {
-    NotificationContext nc = buildNotificationContext("trigger-1");
-    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
-    when(kar.getActionsForTriggerEvent("trigger-1")).thenReturn(new HashSet<>());
-    when(kar.getVersionUniqueId()).thenReturn("kar-1|1.0");
-    KarProcessingData data = buildKarProcessingData(kar, nc);
-    data.setHealthcareSetting(healthcareSetting(7, "old"));
-
-    karProcessor.applyKarForNotification(data);
-
-    verify(hsService, never()).markReadOnly(any());
   }
 
   // ==================== Failure after submission creates FAILED message ====================
