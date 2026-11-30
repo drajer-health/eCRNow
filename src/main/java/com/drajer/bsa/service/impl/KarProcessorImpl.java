@@ -117,6 +117,12 @@ public class KarProcessorImpl implements KarProcessor {
     data.setKarExecutionStateService(karExecutionStateService);
     data.setJobType(BsaJobType.IMMEDIATE_REPORTING);
 
+    HealthcareSetting hs = data.getHealthcareSetting();
+    if (tokenStorage.isInMemory() && hs != null) {
+      // In-memory mode: nothing the token cache sets on the HealthcareSetting is saved.
+      hsService.markReadOnly(hs);
+    }
+
     // Get existing ph message for the same patient/encounter/kar/fhirserver combination.
 
     PublicHealthMessage phm = getPublicHealthMessage(nc, data);

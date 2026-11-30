@@ -104,6 +104,10 @@ The routing module is used to submit/transmit the eICR created to the public hea
 | ignore.timers=false                                  | For testing purposes in 3.0 only – ignore timers if set to true. |
 | disable.hostname.verifier=true                       | Disables SSL hostname verification (use with caution, only in testing). |
 | security.whitelist-endpoints                         | List of endpoints excluded from authentication (whitelisted). |
+| ecr.cors.allowed-origins=*                           | Browser origins allowed to call eCRNow across origins, comma separated. `*` (default) allows any origin; to restrict, list trusted origins, e.g. `https://ecrnow-ui.example.org`. One global CORS policy applies to all endpoints; credentials (cookies) are never allowed cross-origin. |
+| ecr.cors.allowed-methods=GET,POST,PUT,DELETE,OPTIONS | HTTP methods allowed for cross-origin calls. |
+| ecr.cors.allowed-headers=*                           | Request headers allowed for cross-origin calls, comma separated. `*` (default) allows any header. |
+| ecr.cors.max-age-seconds=3600                        | How long browsers may cache the CORS preflight response. |
 | socket.timeout=60                                    | Socket timeout in seconds. |
 | connection.timeout=60                                | Connection timeout in seconds. |
 | pool.max.per.route=60                                | Maximum connections per route. |

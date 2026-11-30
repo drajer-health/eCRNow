@@ -46,7 +46,6 @@ public class KnowledgeArtifactRepositoryController {
    * @param karId - Id of the Knowledge Artifact Repository
    * @return - The Knowledge Artifact Repository object for the id provided
    */
-  @CrossOrigin
   @GetMapping("/api/kar/{karId}")
   public KnowledgeArtifactRepository getKnowledgeArtifactById(
       @PathVariable("karId") Integer karId) {
@@ -59,7 +58,6 @@ public class KnowledgeArtifactRepositoryController {
    * @param kar - The KnowledgeArtifactRepository object that needs to be persisted.
    * @return - Entity that is created.
    */
-  @CrossOrigin
   @PostMapping(value = "/api/kar")
   public ResponseEntity<Object> createKARs(@RequestBody KnowledgeArtifactRepository kar) {
     KnowledgeArtifactRepository existingKar = karService.getKARByUrl(kar.getFhirServerURL());
@@ -86,7 +84,6 @@ public class KnowledgeArtifactRepositoryController {
    * @param url - The unique URL for the KAR
    * @return - The KAR object by its URL
    */
-  @CrossOrigin
   @GetMapping("/api/kars")
   public KnowledgeArtifactRepository getKARByUrl(@RequestParam(value = "url") String url) {
     return karService.getKARByUrl(url);
@@ -97,7 +94,6 @@ public class KnowledgeArtifactRepositoryController {
    *
    * @return - List of KARs
    */
-  @CrossOrigin
   @GetMapping("/api/kars/")
   public List<KnowledgeArtifactRepository> getAllKARs() {
     return karService.getAllKARs();
@@ -112,7 +108,6 @@ public class KnowledgeArtifactRepositoryController {
    * @param - The KAR status object for the healthcare setting.
    * @return - The KARStatus Object that is created.
    */
-  @CrossOrigin
   @PostMapping(value = "/api/addKARStatus/")
   public ResponseEntity<List<KnowledgeArtifactStatus>> addKARStatus(
       @RequestBody List<KnowledgeArtifactStatus> karStatuses) {
@@ -145,7 +140,6 @@ public class KnowledgeArtifactRepositoryController {
    * @param hsId - The Healthcare setting Id for which the KARStatus is being accessed.
    * @return - The List of KnowledgeArtifact Status for the HealthcareSetting.
    */
-  @CrossOrigin
   @GetMapping("/api/karStatusByHsId")
   public List<KnowledgeArtifactStatus> getKARStatusByHsId(
       @RequestParam(value = "hsId") Integer hsId) {
@@ -153,7 +147,6 @@ public class KnowledgeArtifactRepositoryController {
   }
 
   /** Method to reload Kars from the file system */
-  @CrossOrigin
   @PostMapping(value = "/api/loadKars")
   public ResponseEntity<Object> loadKars() {
 
