@@ -1624,9 +1624,11 @@ public class CdaFhirUtilities {
 
       String units = "";
 
-      if (dt.hasCode()) {
+      if (CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME.equals(elName)) {
+        units = getCdaUnitForDoseQuantity(dt);
+      } else if (dt.hasCode()) {
         units = dt.getCode();
-      } else if (units.isEmpty() && dt.hasUnit()) {
+      } else if (dt.hasUnit()) {
         units = dt.getUnit();
       }
 
@@ -1640,6 +1642,78 @@ public class CdaFhirUtilities {
     }
 
     return sb.toString();
+  }
+
+
+
+  /**
+   * doseQuantity/@unit must be from the CDA UnitsOfMeasureCaseSensitive value set. Use the FHIR
+   * code if it is in the value set, else the code whose display matches the FHIR unit text, else
+   * {count} for dose-form units (e.g. {tbl}, {Capsule}, TAB), else no unit.
+   */
+  public static String getCdaUnitForDoseQuantity(Quantity dt) {
+
+    String vs = CdaGeneratorConstants.UnitsOfMeasureCaseSensitiveValueset;
+
+    if (dt.hasCode() && CdaGeneratorConstants.isCodePresentInValueSet(vs, dt.getCode())) {
+      return dt.getCode();
+    }
+
+    if (dt.hasUnit()) {
+      String mappedCode = CdaGeneratorConstants.getUcumCodeForDisplay(dt.getUnit());
+      if (mappedCode != null) {
+        return mappedCode;
+      }
+      // unit text may itself be a valid UCUM code, e.g. "mg"
+      if (CdaGeneratorConstants.isCodePresentInValueSet(vs, dt.getUnit())) {
+        return dt.getUnit();
+      }
+    }
+
+    // Dose-form units (tablet, capsule, etc.) have no CDA equivalent; send as a count.
+    if (isDoseFormUnit(dt.getCode()) || isDoseFormUnit(dt.getUnit())) {
+      return DOSE_FORM_COUNT_UNIT;
+    }
+
+    logger.debug(
+        "doseQuantity unit code {} / unit {} not in UnitsOfMeasureCaseSensitive, omitting @unit",
+        dt.getCode(),
+        dt.getUnit());
+    return "";
+  }
+
+  private static final String DOSE_FORM_COUNT_UNIT = "{count}";
+
+  private static final Set<String> DOSE_FORM_UNITS =
+      Set.of(
+          "tbl",
+          "tab",
+          "tablet",
+          "tablets",
+          "capsule",
+          "capsules",
+          "cap",
+          "pill",
+          "patch",
+          "package",
+          "scoop",
+          "spray",
+          "applicator",
+          "bottle",
+          "vial",
+          "dose",
+          "each",
+          "minidrp",
+          "drop",
+          "drops",
+          "puff");
+
+  private static boolean isDoseFormUnit(String unit) {
+    if (unit == null) {
+      return false;
+    }
+    String u = unit.replace("{", "").replace("}", "").trim().toLowerCase();
+    return DOSE_FORM_UNITS.contains(u);
   }
 
   public static String getBirthSexXml(String birthSex) {
