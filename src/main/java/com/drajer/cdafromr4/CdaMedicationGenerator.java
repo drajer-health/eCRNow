@@ -422,14 +422,16 @@ public class CdaMedicationGenerator {
           && dosage.getDoseAndRateFirstRep().hasDose()
           && dosage.getDoseAndRateFirstRep().getDose() != null) {
         ds =
-            CdaFhirUtilities.getXmlForType(
-                dosage.getDoseAndRateFirstRep().getDose(),
-                CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME,
-                false);
+            dosage.getDoseAndRateFirstRep().getDose() instanceof Quantity
+                ? CdaFhirUtilities.getDoseQuantityXml(
+                    (Quantity) dosage.getDoseAndRateFirstRep().getDose(),
+                    CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME)
+                : CdaFhirUtilities.getXmlForType(
+                    dosage.getDoseAndRateFirstRep().getDose(),
+                    CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME,
+                    false);
       } else {
-        ds =
-            CdaFhirUtilities.getQuantityXml(
-                dose, CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME, false);
+        ds = CdaFhirUtilities.getDoseQuantityXml(dose, CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME);
       }
 
       if (dosage.hasTiming()
@@ -441,8 +443,7 @@ public class CdaMedicationGenerator {
         freqInHours = Integer.toString(dosage.getTiming().getRepeat().getFrequency());
       }
     } else {
-      ds =
-          CdaFhirUtilities.getQuantityXml(dose, CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME, false);
+      ds = CdaFhirUtilities.getDoseQuantityXml(dose, CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME);
     }
 
     if (!CdaGeneratorConstants.UNKNOWN_VALUE.contentEquals(freqInHours)) {

@@ -413,11 +413,12 @@ public class CdaResultGenerator {
       i++;
     }
 
-    // Specimens of the report and of its result Observations; many EHRs reference the Specimen
-    // only from the result Observation. Each Specimen is written once.
-    List<Reference> specimenRefs = getSpecimenReferences(report, observations);
-    if (!specimenRefs.isEmpty()) {
-      lrEntry.append(getSpecimenXml(specimenRefs, data, details));
+    // eICR R3.1.1 allows at most one Specimen Collection Procedure per result organizer
+    // (CONF:4527-450, 0..1). Use the report's specimen, else the first result Observation's
+    // (many EHRs reference the Specimen only from the result Observation).
+    Specimen spec = getFirstAvailableSpecimen(getSpecimenReferences(report, observations), data);
+    if (spec != null) {
+      lrEntry.append(getSpecimenXml(spec, details));
     }
 
     // End the Organizer and the entry.
@@ -1309,6 +1310,38 @@ public class CdaResultGenerator {
       }
     }
     return refs;
+  }
+
+  /**
+   * The Specimen to write for an organizer, from the references in order. Only Specimens that were
+   * loaded from the EHR and are not entered-in-error are considered. The first one that carries
+   * specimen details (type, collection date/time or body site) is preferred; otherwise the first
+   * usable one is returned. Null when none is usable.
+   */
+  static Specimen getFirstAvailableSpecimen(List<Reference> refs, R4FhirData data) {
+    Specimen firstUsable = null;
+    if (refs != null && data != null) {
+      for (Reference r : refs) {
+        Specimen spec = data.getSpecimenById(r.getReferenceElement().getIdPart());
+        if (spec == null || spec.getStatus() == Specimen.SpecimenStatus.ENTEREDINERROR) {
+          continue; // not loaded from the EHR, or not a valid specimen
+        }
+        if (hasSpecimenDetails(spec)) {
+          return spec;
+        }
+        if (firstUsable == null) {
+          firstUsable = spec;
+        }
+      }
+    }
+    return firstUsable;
+  }
+
+  /** True when the Specimen has something to write: type, collection date/time or body site. */
+  private static boolean hasSpecimenDetails(Specimen spec) {
+    return spec.hasType()
+        || (spec.hasCollection()
+            && (spec.getCollection().hasCollected() || spec.getCollection().hasBodySite()));
   }
 
   private static void addSpecimenReference(Reference r, List<Reference> refs, Set<String> ids) {

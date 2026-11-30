@@ -64,12 +64,13 @@ The routing module is used to submit/transmit the eICR created to the public hea
 | token.refresh.threshold=20                           | With `ecr.ehr.token.store=memory`, EHR access tokens are cached in memory per HealthcareSetting FHIR server URL. A token is refreshed by one job once half its lifetime has passed (or `ecr.ehr.token.refresh-ahead-seconds` before expiry), while other jobs keep using it; it is no longer used in its last `token.refresh.threshold` seconds (at most half its lifetime). |
 | ecr.ehr.token.refresh-ahead-seconds=0                | With `ecr.ehr.token.store=memory`: seconds before expiry at which one job refreshes the EHR token while other jobs keep using the current one. `0` (default) refreshes at half the token's lifetime. For example `60` with a 10-minute token refreshes at 9 minutes. Kept between `token.refresh.threshold` and half the lifetime. |
 | ecr.ehr.token.background-refresh-seconds=0          | With `ecr.ehr.token.store=memory`: every N seconds a background thread refreshes cached tokens that reached their refresh point and were used during their lifetime. Jobs then find a fresh token and do not wait for the token endpoint while holding a database connection. `0` (default) turns it off. Only a pod's first token per FHIR server is still requested by a job. |
-| ecr.ehr.token.store=database                         | How EHR access tokens are generated, stored and read. `database` (default): the original implementation; the token is kept on the HealthcareSetting, reused while valid, and a new token is saved with the job's transaction. `memory`: tokens are generated, stored and read only in each instance's in-memory cache, with no token reads or writes on the database; recommended for high throughput and several instances, where concurrent token saves on the same HealthcareSetting row can fail jobs. |
+| ecr.ehr.token.store=database                         | How EHR access tokens are generated, stored and read. See [2.7 EHR Access Token Storage](#27-ehr-access-token-storage). `database` (default): the original implementation; the token is kept on the HealthcareSetting, reused while valid, and a new token is saved with the job's transaction. `memory`: tokens are generated, stored and read only in each instance's in-memory cache, with no token reads or writes on the database; recommended for high throughput and several instances, where concurrent token saves on the same HealthcareSetting row can fail jobs. |
+| ecr.fhir.auth.retry-on-401.max-attempts=1            | How many times a FHIR request that gets HTTP 401 is retried with a newly generated EHR token. `0` means no retry, default `1`, maximum `3`. |
 | ecr.ehr.token.metrics.enabled=false                  | Turns on EHR token performance metrics in both token modes: how each token call was served (cache hit, waited and reused another thread's token, refreshed, requested, failed), lock wait per thread, token endpoint time and the maximum number of threads waiting at once. Off by default; when off nothing is measured. |
 | ecr.ehr.token.metrics.summary-interval-seconds=60    | How often the metrics summary (last interval and since startup) is written to the log. `0` disables the periodic summary. |
 | ecr.ehr.token.metrics.log-each-call=false            | Also logs one line per token call that did more than reuse a valid token, with thread name, outcome, lock wait, token endpoint time and total time. |
 | ecr.ehr.token.lock-timeout-seconds=45                | Maximum seconds a job waits while another job obtains the EHR access token for the same FHIR server. Keep it above 40 seconds (the longest possible token request). |
-| hikari.maximum_pool_size                             | Maximum number of database connections per application instance. Set it to `db-scheduler.threads` + 2 to 4. See [2.7 Database Connection Pool Sizing](#27-database-connection-pool-sizing). |
+| hikari.maximum_pool_size                             | Maximum number of database connections per application instance. Set it to `db-scheduler.threads` + 2 to 4. |
 | hikari.minimum_idle                                  | Minimum number of idle connections kept in the pool. |
 | hikari.connection_timeout                            | Milliseconds a thread waits for a free connection before failing. Recommended `30000` (30 seconds), so an exhausted pool shows up as an error quickly instead of stalling jobs. |
 | hikari.idle_timeout                                  | Milliseconds an unused connection can stay idle before it is closed. Must be lower than `hikari.max_lifetime`. |
@@ -87,7 +88,7 @@ The routing module is used to submit/transmit the eICR created to the public hea
 | db-scheduler.table-name                              | Table name in the database to store scheduled tasks. |
 | db-scheduler.immediate-execution-enabled=false       | Whether tasks should execute immediately after scheduling. |
 | db-scheduler.scheduler-name=eCRNow-Instance-1        | Name for the scheduler instance (useful for multi-node deployments). |
-| db-scheduler.threads=10                              | Number of threads to use for task execution. Each thread uses a database connection, so `hikari.maximum_pool_size` must be raised together with this value. See [2.7 Database Connection Pool Sizing](#27-database-connection-pool-sizing). |
+| db-scheduler.threads=10                              | Number of threads to use for task execution. Each thread uses a database connection, so `hikari.maximum_pool_size` must be raised together with this value. |
 | db-scheduler.delay-startup-until-context-ready=false | Whether scheduler startup should wait until application context is fully ready. |
 | timer.retries                                        | Number of retry attempts for timers in case of exceptions. |
 | direct.tls.version=TLSv1.2                           | TLS version used for secure Direct Protocol communication. |
@@ -129,25 +130,80 @@ The routing module is used to submit/transmit the eICR created to the public hea
 | mail.imap.connectionpoolsize                         | Number of IMAP connections to maintain in the pool. Default value is `1`. Increase for higher-throughput environments. |
 | mail.imap.ssl.protocols                              | Comma-separated list of SSL/TLS protocol versions allowed for IMAP (e.g. `TLSv1.2`). Leave empty to use JVM defaults. |
 
-## 2.7 Database Connection Pool Sizing
+## 2.7 EHR Access Token Storage
 
-Always keep the database connection pool 2 to 4 connections larger than the number of scheduler threads. These reserved connections ensure that `launchPatient` requests, notifications, and other database operations always have a connection available while scheduled jobs are running.
+### Overview
+
+Before eCRNow can query an EHR FHIR server, it obtains an access token from the EHR authorization server (SMART Backend Services or the configured authorization method). The property `ecr.ehr.token.store` controls where that token is stored and how it is shared between jobs. Two storage modes are supported. They are independent implementations, and each eCRNow instance runs exactly one of them.
+
+| Mode | Description |
+|---|---|
+| `database` | The original implementation. The token is stored on the HealthcareSetting record and reused by all jobs and instances while it is valid. A new token is saved within the transaction of the job that requested it. |
+| `memory` | The token is held in the memory of each eCRNow instance and refreshed before it expires. Tokens are never read from or written to the database. |
+
+### Default Behaviour
+
+| Condition | Effective mode |
+|---|---|
+| `ecr.ehr.token.store` not set | `database` |
+| `application.properties` supplied with this repository | `memory` |
+| Any value other than `database` or `memory` | The application fails to start with a configuration error |
+
+The active mode is written to the application log at startup:
 
 ```text
-hikari.maximum_pool_size = db-scheduler.threads + 2 to 4
+EHR access token storage: ecr.ehr.token.store=memory
 ```
 
-Use `+ 2` as the minimum. Use `+ 4` when the EHR sends a high volume of notifications or launch requests.
+### Comparison
 
-| db-scheduler.threads | hikari.maximum_pool_size |
-|---|---|
-| 5 | 7 to 9 |
-| 8 | 10 to 12 |
-| 10 | 12 to 14 |
+| Characteristic | `database` | `memory` |
+|---|---|---|
+| Token location | HealthcareSetting record (database) | Memory of each instance |
+| Database reads and writes for tokens | Yes, on every token change | None |
+| Token shared across instances | Yes | No; each instance holds its own token |
+| Token renewal | On demand, by the first job that finds the stored token expired | Ahead of expiry, by one job or a background thread, while other jobs continue with the current token |
+| Behaviour after restart or scale-out | Reuses the stored token while it is valid | Requests a new token on the first job of each instance |
+| Token requests to the EHR | One or more per token lifetime; concurrent jobs that find the stored token expired can each request a new token | At least one per instance per token lifetime |
+| Typical deployment | Single instance, low job volume | High job volume, multiple instances (AKS, Azure Container Apps, AWS ECS) |
 
-- Never set `hikari.maximum_pool_size` to less than `db-scheduler.threads + 2`.
-- Always change both properties together.
-- For multiple instances, `hikari.maximum_pool_size` × number of instances must stay below the PostgreSQL `max_connections` limit.
+### Selecting a Mode
+
+Use `memory` when one or more of the following apply:
+
+- More than one eCRNow instance processes jobs for the same EHR.
+- The scheduler runs many concurrent jobs (`db-scheduler.threads`).
+- Jobs fail while saving the HealthcareSetting, or with `HikariPool ... Connection is not available, request timed out`. In `database` mode concurrent jobs save tokens to the same HealthcareSetting record, and a job waiting for a token retains its database connection, which can exhaust the connection pool.
+
+Retain `database` when a single instance runs at low volume, or when another system reads the access token from the HealthcareSetting table.
+
+### Operational Considerations for `memory`
+
+- **Token volume at the EHR.** Each instance obtains its own token. With N instances, the EHR issues at least N tokens per token lifetime. Where the EHR enforces a limit on token requests, account for the maximum number of instances.
+- **Restarts and scaling.** Tokens are not persisted. A new or restarted instance requests a token on its first job.
+- **HealthcareSetting token fields.** The token and expiry columns on the HealthcareSetting record are not updated. Integrations that read these columns must not rely on them.
+- **Functional behaviour.** Patient launch, notification processing, FHIR queries, eICR generation and routing are unchanged.
+
+### Recommended Configuration for `memory`
+
+| Property | Recommended value | Purpose |
+|---|---|---|
+| `ecr.ehr.token.store` | `memory` | Enables in-memory token storage. |
+| `ecr.ehr.token.refresh-ahead-seconds` | `60` | Renews the token 60 seconds before expiry while other jobs continue to use the current token. `0` renews at half the token lifetime. |
+| `ecr.ehr.token.background-refresh-seconds` | `5` | Interval of the background renewal thread, so jobs do not wait on the token endpoint. `0` disables background renewal. |
+| `token.refresh.threshold` | `20` | A token is not issued to a job in its final 20 seconds of validity. |
+| `ecr.ehr.token.lock-timeout-seconds` | `45` | Maximum time a job waits while another job obtains a token for the same FHIR server. |
+| `ecr.fhir.auth.retry-on-401.max-attempts` | `1` | Number of retries, with a newly issued token, for a FHIR request that returns HTTP 401. Applies to both modes; allowed range `0` to `3`. |
+
+`ecr.ehr.token.refresh-ahead-seconds` and `ecr.ehr.token.background-refresh-seconds` apply to `memory` mode only.
+
+### Changing the Mode
+
+Changes to these properties take effect after the instances are restarted. To revert to the original behaviour, set `ecr.ehr.token.store=database` (environment variable `ECR_EHR_TOKEN_STORE=database`) and restart the instances.
+
+### Monitoring Token Behaviour
+
+Set `ecr.ehr.token.metrics.enabled=true` (environment variable `ECR_EHR_TOKEN_METRICS_ENABLED=true`) to log token metrics every `ecr.ehr.token.metrics.summary-interval-seconds`. The summary reports how each token request was served (reused, renewed, newly requested or failed) and how long jobs waited for a token. Use these metrics to confirm the number of token requests reaching the EHR, then disable them when no longer required.
 
 ---
 # 3. eCRNow-UI Project and its relationship to eCRNow:

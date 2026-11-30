@@ -265,6 +265,108 @@ public class CdaResultSpecimenTest extends BaseGeneratorTest {
   }
 
   @Test
+  public void section_differentSpecimensOnReportAndObservation_writesOnlyTheReportSpecimen() {
+    // eICR R3.1.1: at most one Specimen Collection Procedure per organizer (CONF:4527-450).
+    Observation obs = labObservation("Specimen/spec-2");
+
+    String xml =
+        resultsSection(
+            List.of(obs),
+            List.of(diagnosticReport("Specimen/spec-1", obs)),
+            List.of(specimen("spec-1"), specimen("spec-2")),
+            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+
+    assertEquals(1, count(xml, SPECIMEN_ROLE));
+    assertTrue("the report's specimen is used", xml.contains("spec-1"));
+    assertFalse(xml.contains("spec-2"));
+  }
+
+  @Test
+  public void section_twoResultObservationsWithDifferentSpecimens_writesOnlyTheFirst() {
+    Observation first = labObservation("Specimen/spec-1");
+    Observation second = labObservation("Specimen/spec-2");
+    second.setId("lab-obs-2");
+
+    String xml =
+        resultsSection(
+            List.of(first, second),
+            List.of(diagnosticReport(null, first, second)),
+            List.of(specimen("spec-1"), specimen("spec-2")),
+            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+
+    assertEquals(1, count(xml, SPECIMEN_ROLE));
+    assertTrue(xml.contains("spec-1"));
+    assertFalse(xml.contains("spec-2"));
+  }
+
+  @Test
+  public void section_reportSpecimenNotLoaded_usesTheObservationSpecimen() {
+    Observation obs = labObservation("Specimen/spec-2");
+
+    String xml =
+        resultsSection(
+            List.of(obs),
+            List.of(diagnosticReport("Specimen/spec-1", obs)),
+            List.of(specimen("spec-2")), // spec-1 could not be read from the EHR
+            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+
+    assertEquals(1, count(xml, SPECIMEN_ROLE));
+    assertTrue(xml.contains("spec-2"));
+  }
+
+  @Test
+  public void section_enteredInErrorSpecimen_isSkipped_nextValidOneIsUsed() {
+    Observation obs = labObservation("Specimen/spec-2");
+    Specimen wrong = specimen("spec-1");
+    wrong.setStatus(Specimen.SpecimenStatus.ENTEREDINERROR);
+
+    String xml =
+        resultsSection(
+            List.of(obs),
+            List.of(diagnosticReport("Specimen/spec-1", obs)),
+            List.of(wrong, specimen("spec-2")),
+            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+
+    assertEquals(1, count(xml, SPECIMEN_ROLE));
+    assertTrue(xml.contains("spec-2"));
+    assertFalse(xml.contains("spec-1"));
+  }
+
+  @Test
+  public void section_specimenWithoutDetails_isPassedOverForOneWithDetails() {
+    Observation obs = labObservation("Specimen/spec-2");
+    Specimen empty = new Specimen(); // loaded, but no type, collection date or body site
+    empty.setId("spec-1");
+
+    String xml =
+        resultsSection(
+            List.of(obs),
+            List.of(diagnosticReport("Specimen/spec-1", obs)),
+            List.of(empty, specimen("spec-2")),
+            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+
+    assertEquals(1, count(xml, SPECIMEN_ROLE));
+    assertTrue(xml.contains("spec-2"));
+  }
+
+  @Test
+  public void section_onlySpecimenWithoutDetails_isStillWritten() {
+    Observation obs = labObservation(null);
+    Specimen empty = new Specimen();
+    empty.setId("spec-1");
+
+    String xml =
+        resultsSection(
+            List.of(obs),
+            List.of(diagnosticReport("Specimen/spec-1", obs)),
+            List.of(empty),
+            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+
+    assertTrue("the procedure is written", xml.contains(SPECIMEN_TEMPLATE));
+    assertEquals("no type participant without Specimen.type", 0, count(xml, SPECIMEN_ROLE));
+  }
+
+  @Test
   public void section_diagnosticReportWithoutAnySpecimen_hasNoSpecimen() {
     Observation obs = labObservation(null);
 
