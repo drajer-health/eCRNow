@@ -63,13 +63,15 @@ The routing module is used to submit/transmit the eICR created to the public hea
 | jdbc.url                                             | JDBC URL to connect to the PostgreSQL database. Adjust host, port, and database name as needed. |
 | token.refresh.threshold=20                           | With `ecr.ehr.token.store=memory`, EHR access tokens are cached in memory per HealthcareSetting FHIR server URL. A token is refreshed by one job once half its lifetime has passed (or `ecr.ehr.token.refresh-ahead-seconds` before expiry), while other jobs keep using it; it is no longer used in its last `token.refresh.threshold` seconds (at most half its lifetime). |
 | ecr.ehr.token.refresh-ahead-seconds=0                | With `ecr.ehr.token.store=memory`: seconds before expiry at which one job refreshes the EHR token while other jobs keep using the current one. `0` (default) refreshes at half the token's lifetime. For example `60` with a 10-minute token refreshes at 9 minutes. Kept between `token.refresh.threshold` and half the lifetime. |
-| ecr.ehr.token.background-refresh-seconds=0          | With `ecr.ehr.token.store=memory`: every N seconds a background thread refreshes cached tokens that reached their refresh point and were used during their lifetime. Jobs then find a fresh token and do not wait for the token endpoint while holding a database connection. `0` (default) turns it off. Only a pod's first token per FHIR server is still requested by a job. |
+| ecr.ehr.token.background-refresh-seconds=0           | With `ecr.ehr.token.store=memory`: every N seconds a background thread refreshes cached tokens that reached their refresh point and were used during their lifetime. Jobs then find a fresh token and do not wait for the token endpoint while holding a database connection. `0` (default) turns it off. Only a pod's first token per FHIR server is still requested by a job. |
 | ecr.ehr.token.store=database                         | How EHR access tokens are generated, stored and read. See [2.7 EHR Access Token Storage](#27-ehr-access-token-storage). `database` (default): the original implementation; the token is kept on the HealthcareSetting, reused while valid, and a new token is saved with the job's transaction. `memory`: tokens are generated, stored and read only in each instance's in-memory cache, with no token reads or writes on the database; recommended for high throughput and several instances, where concurrent token saves on the same HealthcareSetting row can fail jobs. |
 | ecr.fhir.auth.retry-on-401.max-attempts=1            | How many times a FHIR request that gets HTTP 401 is retried with a newly generated EHR token. `0` means no retry, default `1`, maximum `3`. |
 | ecr.ehr.token.metrics.enabled=false                  | Turns on EHR token performance metrics in both token modes: how each token call was served (cache hit, waited and reused another thread's token, refreshed, requested, failed), lock wait per thread, token endpoint time and the maximum number of threads waiting at once. Off by default; when off nothing is measured. |
 | ecr.ehr.token.metrics.summary-interval-seconds=60    | How often the metrics summary (last interval and since startup) is written to the log. `0` disables the periodic summary. |
 | ecr.ehr.token.metrics.log-each-call=false            | Also logs one line per token call that did more than reuse a valid token, with thread name, outcome, lock wait, token endpoint time and total time. |
-| ecr.ehr.token.lock-timeout-seconds=45                | Maximum seconds a job waits while another job obtains the EHR access token for the same FHIR server. Keep it above 40 seconds (the longest possible token request). |
+| ecr.ehr.token.lock-timeout-seconds=140               | Maximum seconds a job waits while another job obtains the EHR access token for the same FHIR server. Keep it at least `ecr.ehr.token.connect-timeout-ms` + `ecr.ehr.token.read-timeout-ms` (135 seconds with the values shown). See [Token Endpoint Timeouts](#token-endpoint-timeouts). |
+| ecr.ehr.token.connect-timeout-ms=15000               | Milliseconds allowed to open a connection to the EHR token endpoint and SMART configuration endpoint (15 seconds). |
+| ecr.ehr.token.read-timeout-ms=120000                 | Milliseconds to wait for data from the EHR token endpoint and SMART configuration endpoint after the connection is open (120 seconds). If the EHR takes longer to return a token, increase it together with `ecr.ehr.token.lock-timeout-seconds`. |
 | hikari.maximum_pool_size                             | Maximum number of database connections per application instance. Set it to `db-scheduler.threads` + 2 to 4. |
 | hikari.minimum_idle                                  | Minimum number of idle connections kept in the pool. |
 | hikari.connection_timeout                            | Milliseconds a thread waits for a free connection before failing. Recommended `30000` (30 seconds), so an exhausted pool shows up as an error quickly instead of stalling jobs. |
@@ -192,10 +194,57 @@ Retain `database` when a single instance runs at low volume, or when another sys
 | `ecr.ehr.token.refresh-ahead-seconds` | `60` | Renews the token 60 seconds before expiry while other jobs continue to use the current token. `0` renews at half the token lifetime. |
 | `ecr.ehr.token.background-refresh-seconds` | `5` | Interval of the background renewal thread, so jobs do not wait on the token endpoint. `0` disables background renewal. |
 | `token.refresh.threshold` | `20` | A token is not issued to a job in its final 20 seconds of validity. |
-| `ecr.ehr.token.lock-timeout-seconds` | `45` | Maximum time a job waits while another job obtains a token for the same FHIR server. |
+| `ecr.ehr.token.lock-timeout-seconds` | `140` | Maximum time a job waits while another job obtains a token for the same FHIR server. |
+| `ecr.ehr.token.connect-timeout-ms` | `15000` | Time allowed to connect to the EHR token endpoint. Applies to both modes. |
+| `ecr.ehr.token.read-timeout-ms` | `120000` | Time allowed to wait for the EHR token endpoint to respond. Applies to both modes. |
 | `ecr.fhir.auth.retry-on-401.max-attempts` | `1` | Number of retries, with a newly issued token, for a FHIR request that returns HTTP 401. Applies to both modes; allowed range `0` to `3`. |
 
 `ecr.ehr.token.refresh-ahead-seconds` and `ecr.ehr.token.background-refresh-seconds` apply to `memory` mode only.
+
+### Token Endpoint Timeouts
+
+eCRNow applies connection and read timeouts to every call to the EHR token endpoint and the SMART configuration endpoint (`.well-known/smart-configuration`), so that an unresponsive EHR cannot block jobs indefinitely. These timeouts apply in both modes and are separate from `rest.template.connection.timeout` and `rest.template.read.timeout`, which apply to other REST calls made by eCRNow.
+
+| Property | Value | Purpose |
+|---|---|---|
+| `ecr.ehr.token.connect-timeout-ms` | `15000` | Time allowed to open a connection. If it expires, the token server is unreachable (down, blocked by a firewall, or an incorrect address). |
+| `ecr.ehr.token.read-timeout-ms` | `120000` | Time allowed to wait for the token response once the connection is open. If it expires, the token server accepted the request but did not respond in time. |
+| `ecr.ehr.token.lock-timeout-seconds` | `140` | Maximum time other jobs for the same FHIR server wait while one job obtains the token. |
+
+Only one job at a time requests a token for a FHIR server; other jobs for that server wait for it. The lock timeout must therefore be at least as long as one token endpoint call:
+
+```
+ecr.ehr.token.lock-timeout-seconds  >=  (connect-timeout-ms + read-timeout-ms) / 1000
+```
+
+With these values, one token endpoint call completes or fails within 135 seconds, below the 140-second lock timeout, so token responses that take up to 2 minutes still succeed. Most EHR token endpoints respond within a few seconds; the longer limits only apply when an EHR is slow or unavailable.
+
+These are also the default values used when the properties are not set.
+
+The timeouts are upper limits, not fixed waits. The lock is released as soon as the token is returned: if the token endpoint responds in 30 seconds, the lock is held for 30 seconds, and the jobs that were waiting continue immediately using the same token, without calling the token endpoint again. Subsequent jobs use the cached token without waiting. The read timeout and lock timeout only take effect when the token endpoint does not respond; the job then fails and is retried by the scheduler.
+
+#### When the EHR Takes Longer to Return a Token
+
+If the EHR token endpoint takes longer than 120 seconds to respond, token requests fail with `Read timed out` and jobs for that FHIR server fail. In that case, set longer durations so that eCRNow waits long enough to obtain the token:
+
+1. Increase `ecr.ehr.token.read-timeout-ms` to more than the longest response time observed for that EHR.
+2. Increase `ecr.ehr.token.lock-timeout-seconds` so that it remains at least `(connect-timeout-ms + read-timeout-ms) / 1000`. If only the read timeout is increased, other jobs stop waiting before the token is returned and fail with a lock timeout.
+3. Restart the instances for the change to take effect.
+
+Example for an EHR whose token endpoint can take up to 3 minutes to respond:
+
+```properties
+ecr.ehr.token.connect-timeout-ms=15000
+ecr.ehr.token.read-timeout-ms=180000
+ecr.ehr.token.lock-timeout-seconds=200
+```
+
+To measure how long the EHR takes to return a token, set `ecr.ehr.token.metrics.enabled=true` and `ecr.ehr.token.metrics.log-each-call=true`. Each token request is then logged with `tokenEndpointMs`, the time taken by the token endpoint. Disable `log-each-call` once the measurement is complete.
+
+Notes:
+
+- Do not increase `ecr.ehr.token.connect-timeout-ms` for a slow EHR. A slow server still accepts connections quickly; a connection that cannot be opened within 15 seconds indicates the server is unreachable.
+- Longer timeouts tolerate slower EHRs, but when the EHR is unavailable, jobs for that FHIR server take longer to fail. If the token metrics show that an EHR always responds within a few seconds, shorter values (for example `30000` and `45`) can be used so that failures are detected sooner.
 
 ### Changing the Mode
 

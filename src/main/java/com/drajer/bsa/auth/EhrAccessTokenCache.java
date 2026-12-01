@@ -105,7 +105,7 @@ public class EhrAccessTokenCache {
       AuthorizationUtils authorizationUtils,
       EhrTokenMetrics metrics,
       @Value("${token.refresh.threshold:60}") long refreshThresholdSeconds,
-      @Value("${ecr.ehr.token.lock-timeout-seconds:45}") long lockTimeoutSeconds) {
+      @Value("${ecr.ehr.token.lock-timeout-seconds:140}") long lockTimeoutSeconds) {
     this(
         authorizationUtils,
         metrics,
