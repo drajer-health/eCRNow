@@ -1146,4 +1146,99 @@ public class EcrReportCreatorTest {
         EcrReportCreator.ECR_REPORTING_BUNDLE_PROFILE,
         EcrReportCreator.getReportingBundleProfile(null));
   }
+
+  private static KarProcessingData destinationData(HealthcareSetting hs, String karReceiver) {
+    KarProcessingData kd = new KarProcessingData();
+    kd.setHealthcareSetting(hs);
+    KnowledgeArtifact kar = new KnowledgeArtifact();
+    if (karReceiver != null) {
+      kar.addReceiverAddress(new UriType(karReceiver));
+    }
+    kd.setKar(kar);
+    return kd;
+  }
+
+  @Test
+  public void getMessageDestinations_directAddressHasPriority() {
+    HealthcareSetting hs = new HealthcareSetting();
+    hs.setDirectRecipientAddress("ecr@direct.example.org");
+    hs.setPhaUrl("https://pha.example.org/fhir");
+
+    List<MessageHeader.MessageDestinationComponent> d =
+        ecrReportCreator.getMessageDestinations(destinationData(hs, "https://kar.example.org"));
+
+    assertEquals(1, d.size());
+    assertEquals("mailto:ecr@direct.example.org", d.get(0).getEndpoint());
+  }
+
+  @Test
+  public void getMessageDestinations_mailtoIsNotDuplicated() {
+    HealthcareSetting hs = new HealthcareSetting();
+    hs.setDirectRecipientAddress("mailto:ecr@direct.example.org");
+
+    assertEquals(
+        "mailto:ecr@direct.example.org",
+        ecrReportCreator.getMessageDestinations(destinationData(hs, null)).get(0).getEndpoint());
+  }
+
+  @Test
+  public void getMessageDestinations_phaUrlWhenNoDirectAddress() {
+    HealthcareSetting hs = new HealthcareSetting();
+    hs.setPhaUrl("https://pha.example.org/fhir");
+
+    assertEquals(
+        "https://pha.example.org/fhir",
+        ecrReportCreator.getMessageDestinations(destinationData(hs, null)).get(0).getEndpoint());
+  }
+
+  @Test
+  public void getMessageDestinations_karReceiverWhenHealthcareSettingHasNone() {
+    List<MessageHeader.MessageDestinationComponent> d =
+        ecrReportCreator.getMessageDestinations(
+            destinationData(new HealthcareSetting(), "https://kar.example.org"));
+
+    assertEquals(1, d.size());
+    assertEquals("https://kar.example.org", d.get(0).getEndpoint());
+  }
+
+  @Test
+  public void getMessageDestinations_nothingConfigured_isEmptyAndDoesNotThrow() {
+    assertTrue(ecrReportCreator.getMessageDestinations(new KarProcessingData()).isEmpty());
+    assertTrue(
+        ecrReportCreator
+            .getMessageDestinations(destinationData(new HealthcareSetting(), null))
+            .isEmpty());
+  }
+
+  @Test
+  public void addReferencedResources_addsMedicationFromMedicationReference() {
+    Medication med = new Medication();
+    med.setId("med-1");
+
+    MedicationAdministration ma = new MedicationAdministration();
+    ma.setId("ma-1");
+    ma.setMedication(new Reference("Medication/med-1"));
+
+    MedicationRequest mr = new MedicationRequest();
+    mr.setId("mr-1");
+    mr.setMedication(new Reference("Medication/med-1"));
+
+    MedicationRequest mrWithCode = new MedicationRequest();
+    mrWithCode.setId("mr-2");
+    mrWithCode.setMedication(new CodeableConcept().setText("aspirin"));
+
+    Bundle loaded = new Bundle();
+    loaded.addEntry().setResource(med);
+    R4FhirData data = new R4FhirData();
+    data.setData(loaded);
+
+    Set<Resource> resources = new HashSet<>();
+    resources.add(ma);
+    resources.add(mr);
+    resources.add(mrWithCode);
+    ecrReportCreator.addReferencedResources(resources, new KarProcessingData(), data);
+
+    assertEquals(4, resources.size()); // Medication added once
+    assertTrue(resources.contains(med));
+  }
 }

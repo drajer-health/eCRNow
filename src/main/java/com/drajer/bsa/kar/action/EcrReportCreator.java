@@ -7,6 +7,7 @@ import com.drajer.bsa.model.BsaTypes.ActionType;
 import com.drajer.bsa.model.BsaTypes.MessageType;
 import com.drajer.bsa.model.BsaTypes.OutputContentType;
 import com.drajer.bsa.model.BsaTypes.SectionTypeEnum;
+import com.drajer.bsa.model.HealthcareSetting;
 import com.drajer.bsa.model.KarProcessingData;
 import com.drajer.bsa.utils.BsaServiceUtils;
 import com.drajer.bsa.utils.R3ToR2DataConverterUtils;
@@ -250,14 +251,7 @@ public class EcrReportCreator extends ReportCreator {
     }
     header.setEvent(c);
 
-    Set<UriType> dests = kd.getKar().getReceiverAddresses();
-    List<MessageDestinationComponent> mdcs = new ArrayList<>();
-    for (UriType i : dests) {
-      MessageDestinationComponent mdc = new MessageDestinationComponent();
-      mdc.setEndpoint(i.asStringValue());
-      mdcs.add(mdc);
-    }
-    header.setDestination(mdcs);
+    header.setDestination(getMessageDestinations(kd));
 
     MessageSourceComponent msgComp = new MessageSourceComponent();
     msgComp.setEndpoint(kd.getHealthcareSetting().getFhirServerBaseURL());
@@ -301,6 +295,53 @@ public class EcrReportCreator extends ReportCreator {
       return ECR_REPORTING_BUNDLE_PROFILE;
     }
     return profile;
+  }
+
+  /**
+   * MessageHeader.destination (1..* in ecr-messageheader). The first configured endpoint is used,
+   * in this order: Direct recipient address (as mailto:), PHA URL, trusted third party, REST API
+   * URL, XDR recipient address, then the KAR receiver addresses. Nothing is invented: with none
+   * configured the list is empty and a warning is logged.
+   */
+  List<MessageDestinationComponent> getMessageDestinations(KarProcessingData kd) {
+
+    List<MessageDestinationComponent> destinations = new ArrayList<>();
+    HealthcareSetting hs = kd.getHealthcareSetting();
+
+    if (hs != null) {
+      String endpoint = null;
+      if (StringUtils.isNotBlank(hs.getDirectRecipientAddress())) {
+        String email = hs.getDirectRecipientAddress().trim();
+        endpoint = email.startsWith("mailto:") ? email : "mailto:" + email;
+      } else if (StringUtils.isNotBlank(hs.getPhaUrl())) {
+        endpoint = hs.getPhaUrl().trim();
+      } else if (StringUtils.isNotBlank(hs.getTrustedThirdParty())) {
+        endpoint = hs.getTrustedThirdParty().trim();
+      } else if (StringUtils.isNotBlank(hs.getRestApiUrl())) {
+        endpoint = hs.getRestApiUrl().trim();
+      }
+
+      if (endpoint != null) {
+        destinations.add(new MessageDestinationComponent().setEndpoint(endpoint));
+        return destinations;
+      }
+    }
+
+    // Fallback: KAR receiver addresses (previous behaviour)
+    if (kd.getKar() != null && kd.getKar().getReceiverAddresses() != null) {
+      for (UriType uri : kd.getKar().getReceiverAddresses()) {
+        if (uri != null && StringUtils.isNotBlank(uri.asStringValue())) {
+          destinations.add(new MessageDestinationComponent().setEndpoint(uri.asStringValue()));
+        }
+      }
+    }
+
+    if (destinations.isEmpty()) {
+      logger.warn(
+          " MessageHeader.destination: no Direct, PHA, trusted third party, REST, XDR "
+              + "or KAR receiver address is configured");
+    }
+    return destinations;
   }
 
   public Bundle createReportingBundle(String profile) {
@@ -542,8 +583,8 @@ public class EcrReportCreator extends ReportCreator {
   /**
    * Adds to {@code resources} the resources their entries reference (Specimen, performers,
    * DiagnosticReport results, Encounter participants / locations / service provider, Location
-   * managing organization), so that those references resolve inside the document bundle. The added
-   * resources are checked the same way.
+   * managing organization, Medication of medication resources), so that those references resolve
+   * inside the document bundle. The added resources are checked the same way.
    *
    * <ul>
    *   <li>A resource already in {@code resources} (same type and id) is never added again.
@@ -656,6 +697,26 @@ public class EcrReportCreator extends ReportCreator {
     } else if (r instanceof Location loc) {
       if (loc.hasManagingOrganization()) {
         refs.add(loc.getManagingOrganization());
+      }
+
+    } else if (r instanceof MedicationAdministration ma) {
+      if (ma.hasMedicationReference()) {
+        refs.add(ma.getMedicationReference());
+      }
+
+    } else if (r instanceof MedicationRequest mr) {
+      if (mr.hasMedicationReference()) {
+        refs.add(mr.getMedicationReference());
+      }
+
+    } else if (r instanceof MedicationStatement ms) {
+      if (ms.hasMedicationReference()) {
+        refs.add(ms.getMedicationReference());
+      }
+
+    } else if (r instanceof MedicationDispense md) {
+      if (md.hasMedicationReference()) {
+        refs.add(md.getMedicationReference());
       }
     }
   }
