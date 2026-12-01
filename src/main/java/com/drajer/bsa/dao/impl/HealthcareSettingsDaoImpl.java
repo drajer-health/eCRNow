@@ -13,10 +13,10 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 import java.util.List;
+import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +35,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class HealthcareSettingsDaoImpl extends AbstractDao implements HealthcareSettingsDao {
 
-  @Autowired KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
+  private final KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
+
+  public HealthcareSettingsDaoImpl(
+      SessionFactory sessionFactory,
+      KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem) {
+    super(sessionFactory);
+    this.knowledgeArtifactRepositorySystem = knowledgeArtifactRepositorySystem;
+  }
 
   private final Logger logger = LoggerFactory.getLogger(HealthcareSettingsDaoImpl.class);
 

@@ -37,7 +37,6 @@ import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ResourceType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -58,23 +57,23 @@ public class KarProcessorImpl implements KarProcessor {
 
   private final Logger logger = LoggerFactory.getLogger(KarProcessorImpl.class);
 
-  @Autowired KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
+  private final KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
 
-  @Autowired EhrQueryService ehrInterface;
+  private final EhrQueryService ehrInterface;
 
-  @Autowired BsaServiceUtils serviceUtils;
+  private final BsaServiceUtils serviceUtils;
 
-  @Autowired KarExecutionStateService karExecutionStateService;
+  private final KarExecutionStateService karExecutionStateService;
 
-  @Autowired NotificationContextService ncService;
+  private final NotificationContextService ncService;
 
-  @Autowired NotificationContextDao ncDao;
+  private final NotificationContextDao ncDao;
 
-  @Autowired HealthcareSettingsService hsService;
+  private final HealthcareSettingsService hsService;
 
-  @Autowired PublicHealthMessagesDaoImpl phDao;
+  private final PublicHealthMessagesDaoImpl phDao;
 
-  @Autowired InfrastructureLoadManagerInterface loadManager;
+  private final InfrastructureLoadManagerInterface loadManager;
 
   @Value("${enable.throttling:false}")
   Boolean throttlingEnabled;
@@ -85,9 +84,30 @@ public class KarProcessorImpl implements KarProcessor {
   @Value("${timer.retries:3}")
   private Integer timerRetries;
 
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
+
+  public KarProcessorImpl(
+      KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem,
+      EhrQueryService ehrInterface,
+      BsaServiceUtils serviceUtils,
+      KarExecutionStateService karExecutionStateService,
+      NotificationContextService ncService,
+      NotificationContextDao ncDao,
+      HealthcareSettingsService hsService,
+      PublicHealthMessagesDaoImpl phDao,
+      InfrastructureLoadManagerInterface loadManager,
+      @Qualifier("jsonParser") IParser jsonParser) {
+    this.knowledgeArtifactRepositorySystem = knowledgeArtifactRepositorySystem;
+    this.ehrInterface = ehrInterface;
+    this.serviceUtils = serviceUtils;
+    this.karExecutionStateService = karExecutionStateService;
+    this.ncService = ncService;
+    this.ncDao = ncDao;
+    this.hsService = hsService;
+    this.phDao = phDao;
+    this.loadManager = loadManager;
+    this.jsonParser = jsonParser;
+  }
 
   /** The token refresh threshold value for refreshing access tokens */
   @Value("${token.refresh.threshold:25}")

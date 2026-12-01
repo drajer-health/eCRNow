@@ -16,7 +16,6 @@ import org.opencds.cqf.fhir.cr.cpg.r4.R4CqlExecutionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -46,13 +45,21 @@ public class KarResolvedVariableCacheInitializer {
   private static final String RETURN_PARAM = "return";
   private static final String FHIR_PATH_LANGUAGE = "text/fhirpath";
 
-  @Autowired KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
+  private final KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
 
-  @Autowired KarResolvedVariableCache karResolvedVariableCache;
+  private final KarResolvedVariableCache karResolvedVariableCache;
 
-  @Autowired
-  @Qualifier("R4CqlExecutionEvaluator")
-  ObjectProvider<R4CqlExecutionService> expressionEvaluators;
+  private final ObjectProvider<R4CqlExecutionService> expressionEvaluators;
+
+  public KarResolvedVariableCacheInitializer(
+      KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem,
+      KarResolvedVariableCache karResolvedVariableCache,
+      @Qualifier("R4CqlExecutionEvaluator")
+          ObjectProvider<R4CqlExecutionService> expressionEvaluators) {
+    this.knowledgeArtifactRepositorySystem = knowledgeArtifactRepositorySystem;
+    this.karResolvedVariableCache = karResolvedVariableCache;
+    this.expressionEvaluators = expressionEvaluators;
+  }
 
   @EventListener(ApplicationReadyEvent.class)
   @Async

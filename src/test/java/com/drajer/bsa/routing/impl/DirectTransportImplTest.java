@@ -17,7 +17,6 @@ import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.powermock.api.mockito.PowerMockito;
@@ -31,7 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @PrepareForTest({Session.class, Transport.class, Store.class})
 public class DirectTransportImplTest {
 
-  @InjectMocks private DirectTransportImpl directTransport;
+  private DirectTransportImpl directTransport;
 
   @Mock private RrReceiver rrReceiver;
   @Mock private Session mailSession;
@@ -46,6 +45,7 @@ public class DirectTransportImplTest {
   @Before
   public void setUp() throws Exception {
     MockitoAnnotations.initMocks(this);
+    directTransport = new DirectTransportImpl(rrReceiver);
 
     healthcareSetting = new HealthcareSetting();
     healthcareSetting.setDirectUser("test@user.com");

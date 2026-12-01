@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,9 +26,14 @@ public class BsaScheduler {
 
   private final Logger logger = LoggerFactory.getLogger(BsaScheduler.class);
 
-  @Autowired ScheduleJobConfiguration schedulerConfig;
+  private final ScheduleJobConfiguration schedulerConfig;
 
-  @Autowired Scheduler scheduler;
+  private final Scheduler scheduler;
+
+  public BsaScheduler(ScheduleJobConfiguration schedulerConfig, Scheduler scheduler) {
+    this.schedulerConfig = schedulerConfig;
+    this.scheduler = scheduler;
+  }
 
   public void scheduleJob(
       UUID karExecId,

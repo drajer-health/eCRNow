@@ -41,8 +41,9 @@ public class DirectResponseReceiverTest {
   @Before
   public void setUp() {
     MockitoAnnotations.initMocks(this);
-    receiver = new DirectResponseReceiver();
-    receiver.rrService = rrService;
+    //    receiver = new DirectResponseReceiver();
+    //    receiver.rrService = rrService;
+    receiver = new DirectResponseReceiver(rrService);
   }
 
   @Test

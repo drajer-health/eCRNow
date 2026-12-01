@@ -4,7 +4,6 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.util.Properties;
 import javax.sql.DataSource;
 import org.hibernate.SessionFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
@@ -18,7 +17,11 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @PropertySource(value = {"classpath:application.properties"})
 public class HibernateConfiguration {
 
-  @Autowired private Environment environment;
+  private final Environment environment;
+
+  public HibernateConfiguration(Environment environment) {
+    this.environment = environment;
+  }
 
   @Bean(name = "entityManagerFactory")
   public LocalSessionFactoryBean sessionFactory() {

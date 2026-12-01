@@ -37,8 +37,9 @@ public class TriggerQueryServiceTest {
 
   @Before
   public void setUp() {
-    triggerQueryService = new TriggerQueryService();
-    triggerQueryService.generateR4Bundles = generateR4Bundles;
+    //    triggerQueryService = new TriggerQueryService();
+    //    triggerQueryService.generateR4Bundles = generateR4Bundles;
+    triggerQueryService = new TriggerQueryService(generateR4Bundles);
     launchDetails = new LaunchDetails();
     startDate = new Date();
     endDate = new Date();

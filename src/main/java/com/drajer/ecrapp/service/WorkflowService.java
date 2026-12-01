@@ -40,7 +40,6 @@ import org.hl7.fhir.r4.model.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -58,41 +57,74 @@ public class WorkflowService {
    *  We could do injection if we do not use NEW operator , but the ERSD processor will use new to create instead of Spring context, hence Autowired
    *   variables cannot be injected into this class or the action classes.
    */
-  @Autowired TriggerQueryService triggerQueryService;
+  private final TriggerQueryService triggerQueryService;
 
-  @Autowired LoadingQueryService loadingQueryService;
+  private final LoadingQueryService loadingQueryService;
 
-  @Autowired LaunchService launchService;
+  private final LaunchService launchService;
 
-  @Autowired ClientDetailsService clientDetailService;
+  private final ClientDetailsService clientDetailService;
 
-  @Autowired ThreadPoolTaskScheduler taskScheduler;
+  private final ThreadPoolTaskScheduler taskScheduler;
 
-  @Autowired EicrRRService eicrRRService;
+  private final EicrRRService eicrRRService;
 
-  @Autowired DirectEicrSender directTansport;
+  private final DirectEicrSender directTansport;
 
-  @Autowired RestApiSender restApiTransport;
+  private final RestApiSender restApiTransport;
 
-  @Autowired DirectResponseReceiver directReceiver;
+  private final DirectResponseReceiver directReceiver;
 
-  @Autowired ObjectMapper mapper;
+  private final ObjectMapper mapper;
 
-  @Autowired Scheduler scheduler;
+  private final Scheduler scheduler;
 
   private static Scheduler staticScheduler;
 
-  @Autowired TaskConfiguration taskConfiguration;
+  private final TaskConfiguration taskConfiguration;
 
   private static TaskConfiguration staticTaskConfiguration;
 
-  @Autowired SchedulerService schedulerService;
+  private final SchedulerService schedulerService;
 
-  @Autowired AppConfig appConfig;
+  private final AppConfig appConfig;
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
   private static SchedulerService staticSchedulerService;
+
+  public WorkflowService(
+      TriggerQueryService triggerQueryService,
+      LoadingQueryService loadingQueryService,
+      LaunchService launchService,
+      ClientDetailsService clientDetailService,
+      ThreadPoolTaskScheduler taskScheduler,
+      EicrRRService eicrRRService,
+      DirectEicrSender directTansport,
+      RestApiSender restApiTransport,
+      DirectResponseReceiver directReceiver,
+      ObjectMapper mapper,
+      Scheduler scheduler,
+      TaskConfiguration taskConfiguration,
+      SchedulerService schedulerService,
+      AppConfig appConfig,
+      FhirContextInitializer fhirContextInitializer) {
+    this.triggerQueryService = triggerQueryService;
+    this.loadingQueryService = loadingQueryService;
+    this.launchService = launchService;
+    this.clientDetailService = clientDetailService;
+    this.taskScheduler = taskScheduler;
+    this.eicrRRService = eicrRRService;
+    this.directTansport = directTansport;
+    this.restApiTransport = restApiTransport;
+    this.directReceiver = directReceiver;
+    this.mapper = mapper;
+    this.scheduler = scheduler;
+    this.taskConfiguration = taskConfiguration;
+    this.schedulerService = schedulerService;
+    this.appConfig = appConfig;
+    this.fhirContextInitializer = fhirContextInitializer;
+  }
 
   @Value("${schematron.file.location}")
   String schematronFileLocation;

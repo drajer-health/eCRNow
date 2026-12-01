@@ -12,15 +12,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 public class FhirEicrSenderTest {
 
   /**
-   * FhirEicrSender now uses @Autowired/@Value field injection (no-arg constructor only). The two
-   * services are package-private (same package as this test); fhirServerURL is private, so it is
-   * set through reflection.
+   * FhirEicrSender uses constructor injection, so the two services are passed to its constructor;
+   * fhirServerURL is a private @Value field, so it is set through reflection.
    */
   private FhirEicrSender newSender(
       FhirContextInitializer contextInitializer, Authorization authorization, String url) {
-    FhirEicrSender sender = new FhirEicrSender();
-    sender.contextInitializer = contextInitializer;
-    sender.authorization = authorization;
+    //    FhirEicrSender sender = new FhirEicrSender();
+    //    sender.contextInitializer = contextInitializer;
+    //    sender.authorization = authorization;
+    FhirEicrSender sender = new FhirEicrSender(contextInitializer, authorization);
     ReflectionTestUtils.setField(sender, "fhirServerURL", url);
     return sender;
   }

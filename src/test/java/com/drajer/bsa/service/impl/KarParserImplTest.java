@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import ca.uhn.fhir.parser.IParser;
 import com.drajer.bsa.auth.AuthorizationUtils;
+import com.drajer.bsa.cache.KarResolvedVariableCache;
 import com.drajer.bsa.dao.HealthcareSettingsDao;
 import com.drajer.bsa.dao.PublicHealthMessagesDao;
 import com.drajer.bsa.dao.TimeZoneDao;
@@ -108,6 +109,7 @@ public class KarParserImplTest {
   private IParser jsonParser;
   private RestTemplate restTemplate;
 
+  private KarResolvedVariableCache karResolvedVariableCache;
   private KarParserImpl karParser;
 
   private final List<Path> tempPaths = new ArrayList<>();
@@ -120,6 +122,7 @@ public class KarParserImplTest {
     karRepositorySystem = mock(KnowledgeArtifactRepositorySystem.class);
     measureService = mock(R4MeasureService.class);
     expressionEvaluators = mock(ObjectProvider.class);
+    karResolvedVariableCache = mock(KarResolvedVariableCache.class);
     libraryEvaluationService = mock(R4LibraryEvaluationService.class);
     phDao = mock(PublicHealthMessagesDao.class);
     hsDao = mock(HealthcareSettingsDao.class);
@@ -160,28 +163,53 @@ public class KarParserImplTest {
     //            jsonParser,
     //            restTemplate);
 
-    karParser = new KarParserImpl();
-    karParser.beanFactory = beanFactory;
-    karParser.utils = utils;
-    karParser.scheduler = scheduler;
-    karParser.knowledgeArtifactRepositorySystem = karRepositorySystem;
-    karParser.measureService = measureService;
-    karParser.expressionEvaluators = expressionEvaluators;
-    karParser.libraryEvaluationService = libraryEvaluationService;
-    karParser.phDao = phDao;
-    karParser.hsDao = hsDao;
-    karParser.subscriptionGeneratorService = subscriptionGeneratorService;
-    karParser.ehrInterface = ehrInterface;
-    karParser.directInterface = directInterface;
-    karParser.restSubmitter = restSubmitter;
-    karParser.authUtils = authUtils;
-    karParser.fhirContextInitializer = fhirContextInitializer;
-    karParser.publicHealthAuthorityService = publicHealthAuthorityService;
-    karParser.timezoneDao = timezoneDao;
-    karParser.repository = repository;
-    karParser.karService = karService;
-    karParser.jsonParser = jsonParser;
-    karParser.restTemplate = restTemplate;
+    //    karParser = new KarParserImpl();
+    //    karParser.beanFactory = beanFactory;
+    //    karParser.utils = utils;
+    //    karParser.scheduler = scheduler;
+    //    karParser.knowledgeArtifactRepositorySystem = karRepositorySystem;
+    //    karParser.measureService = measureService;
+    //    karParser.expressionEvaluators = expressionEvaluators;
+    //    karParser.libraryEvaluationService = libraryEvaluationService;
+    //    karParser.phDao = phDao;
+    //    karParser.hsDao = hsDao;
+    //    karParser.subscriptionGeneratorService = subscriptionGeneratorService;
+    //    karParser.ehrInterface = ehrInterface;
+    //    karParser.directInterface = directInterface;
+    //    karParser.restSubmitter = restSubmitter;
+    //    karParser.authUtils = authUtils;
+    //    karParser.fhirContextInitializer = fhirContextInitializer;
+    //    karParser.publicHealthAuthorityService = publicHealthAuthorityService;
+    //    karParser.timezoneDao = timezoneDao;
+    //    karParser.repository = repository;
+    //    karParser.karService = karService;
+    //    karParser.jsonParser = jsonParser;
+    //    karParser.restTemplate = restTemplate;
+
+    karParser =
+        new KarParserImpl(
+            beanFactory,
+            utils,
+            scheduler,
+            karRepositorySystem,
+            measureService,
+            expressionEvaluators,
+            karResolvedVariableCache,
+            libraryEvaluationService,
+            phDao,
+            hsDao,
+            subscriptionGeneratorService,
+            ehrInterface,
+            directInterface,
+            restSubmitter,
+            authUtils,
+            fhirContextInitializer,
+            publicHealthAuthorityService,
+            timezoneDao,
+            repository,
+            karService,
+            jsonParser,
+            restTemplate);
 
     ReflectionTestUtils.setField(karParser, "karDirectory", "default");
     ReflectionTestUtils.setField(karParser, "ignoreTimers", Boolean.FALSE);

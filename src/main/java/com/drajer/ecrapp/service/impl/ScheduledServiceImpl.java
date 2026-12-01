@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,11 +22,22 @@ public class ScheduledServiceImpl implements SchedulerService {
 
   private final Logger logger = LoggerFactory.getLogger(ScheduledServiceImpl.class);
 
-  @Autowired KarExecutionStateService karExecutionStateService;
-  @Autowired SchedulerDao schedulerDao;
-  @Autowired ScheduledTaskUtil scheduledTaskUtil;
+  private final KarExecutionStateService karExecutionStateService;
+  private final SchedulerDao schedulerDao;
+  private final ScheduledTaskUtil scheduledTaskUtil;
 
-  @Autowired Scheduler scheduler;
+  private final Scheduler scheduler;
+
+  public ScheduledServiceImpl(
+      KarExecutionStateService karExecutionStateService,
+      SchedulerDao schedulerDao,
+      ScheduledTaskUtil scheduledTaskUtil,
+      Scheduler scheduler) {
+    this.karExecutionStateService = karExecutionStateService;
+    this.schedulerDao = schedulerDao;
+    this.scheduledTaskUtil = scheduledTaskUtil;
+    this.scheduler = scheduler;
+  }
 
   @Override
   public List<ScheduledTasks> getScheduledTasks(String actionType, String launchId) {

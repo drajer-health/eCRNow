@@ -34,7 +34,7 @@ public class DataRoutingTest {
 
   @InjectMocks DirectEicrSender directEicrSender;
   @Mock EicrRRService rrService;
-  @InjectMocks DirectResponseReceiver directReceiver;
+  DirectResponseReceiver directReceiver;
   private Transport mockTransport;
   private Session mockSession;
   private Properties mockProperties;
@@ -42,6 +42,8 @@ public class DataRoutingTest {
 
   @Before
   public void setup() {
+
+    directReceiver = new DirectResponseReceiver(rrService);
 
     mockTransport = PowerMockito.mock(Transport.class);
     mockProperties = PowerMockito.mock(Properties.class);

@@ -49,14 +49,12 @@ public class PlanDefinitionProcessorTest {
   }
 
   /**
-   * PlanDefinitionProcessor now uses @Autowired/@Value field injection (no-arg constructor only).
-   * This test is in the same package, so the package-private fields are set directly. The ERSD
-   * client stays null, as it was before.
+   * PlanDefinitionProcessor uses constructor injection, so the parser and value set service are
+   * passed to its constructor. This test is in the same package, so the package-private @Value
+   * field is set directly. The ERSD client stays null, as it was before.
    */
   private PlanDefinitionProcessor newProcessor(String ersdFileLocation) {
-    PlanDefinitionProcessor processor = new PlanDefinitionProcessor();
-    processor.jsonParser = parser;
-    processor.valueSetService = valueSetService;
+    PlanDefinitionProcessor processor = new PlanDefinitionProcessor(null, parser, valueSetService);
     processor.ersdFileLocation = ersdFileLocation;
     return processor;
   }

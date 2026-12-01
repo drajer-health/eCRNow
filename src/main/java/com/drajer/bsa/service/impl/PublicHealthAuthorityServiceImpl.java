@@ -5,14 +5,17 @@ import com.drajer.bsa.model.PublicHealthAuthority;
 import com.drajer.bsa.service.PublicHealthAuthorityService;
 import jakarta.transaction.Transactional;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 @Transactional
 public class PublicHealthAuthorityServiceImpl implements PublicHealthAuthorityService {
 
-  @Autowired PublicHealthAuthorityDao phaDao;
+  private final PublicHealthAuthorityDao phaDao;
+
+  public PublicHealthAuthorityServiceImpl(PublicHealthAuthorityDao phaDao) {
+    this.phaDao = phaDao;
+  }
 
   /**
    * Method to create or update a PublicHealthAuthority.

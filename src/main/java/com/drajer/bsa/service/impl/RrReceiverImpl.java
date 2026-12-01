@@ -30,7 +30,6 @@ import org.hl7.fhir.r4.model.DocumentReference;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -54,17 +53,32 @@ public class RrReceiverImpl implements RrReceiver {
 
   private static final String ACCESS_TOKEN = "access_token";
 
-  @Autowired HealthcareSettingsDao hsDao;
+  private final HealthcareSettingsDao hsDao;
 
-  @Autowired PublicHealthMessagesDao phDao;
+  private final PublicHealthMessagesDao phDao;
 
-  @Autowired RrParser rrParser;
+  private final RrParser rrParser;
 
-  @Autowired EhrQueryService ehrService;
+  private final EhrQueryService ehrService;
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
-  @Autowired NotificationContextDao ncDao;
+  private final NotificationContextDao ncDao;
+
+  public RrReceiverImpl(
+      HealthcareSettingsDao hsDao,
+      PublicHealthMessagesDao phDao,
+      RrParser rrParser,
+      EhrQueryService ehrService,
+      FhirContextInitializer fhirContextInitializer,
+      NotificationContextDao ncDao) {
+    this.hsDao = hsDao;
+    this.phDao = phDao;
+    this.rrParser = rrParser;
+    this.ehrService = ehrService;
+    this.fhirContextInitializer = fhirContextInitializer;
+    this.ncDao = ncDao;
+  }
 
   /**
    * The method is used to handle a failure MDN that is received from the Direct channel.

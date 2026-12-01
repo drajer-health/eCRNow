@@ -239,9 +239,8 @@ public class FhirTokenRefreshIntegrationTest {
     config.setHttpMethodTypeMap(Map.of("GET", get));
 
     FHIRRetryTemplate retryTemplate =
-        new FHIRRetryTemplate(new RetryStatusCode(config).configureRetryTemplate());
+        new FHIRRetryTemplate(new RetryStatusCode(config).configureRetryTemplate(), config);
     ReflectionTestUtils.setField(retryTemplate, "isRetryEnabled", retryEnabled);
-    ReflectionTestUtils.setField(retryTemplate, "fhirRetryTemplateConfig", config);
 
     fhirContextInitializer = new FhirContextInitializer(retryTemplate);
     ReflectionTestUtils.setField(fhirContextInitializer, "socketTimeout", 5);
@@ -265,9 +264,9 @@ public class FhirTokenRefreshIntegrationTest {
             fhirContextInitializer, authorizationUtils, mock(HealthcareSettingsDao.class));
     ReflectionTestUtils.setField(executor, "TOKEN_EXPIRY_BUFFER_SECONDS", 60L);
 
-    service = new EhrFhirR4QueryServiceImpl();
-    ReflectionTestUtils.setField(service, "fhirOperationExecutor", executor);
-    ReflectionTestUtils.setField(service, "fhirContextInitializer", fhirContextInitializer);
+    HealthcareSettingsDao hsDao = mock(HealthcareSettingsDao.class);
+    service =
+        new EhrFhirR4QueryServiceImpl(authorizationUtils, hsDao, fhirContextInitializer, executor);
 
     // eCRNow believes old-token is valid for another hour.
     hs = new HealthcareSetting();

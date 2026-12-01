@@ -22,7 +22,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
 
 public class KeyCloakTokenValidationClientHttpTest {
 
@@ -66,13 +65,11 @@ public class KeyCloakTokenValidationClientHttpTest {
   }
 
   /**
-   * KeyCloakTokenValidationClient now uses @Autowired field injection (no-arg constructor only), so
-   * the OkHttpClient and Environment are set on its fields directly.
+   * KeyCloakTokenValidationClient uses constructor injection, so the OkHttpClient and Environment
+   * are passed to its constructor.
    */
   private static KeyCloakTokenValidationClient newClient(MockEnvironment env) {
-    KeyCloakTokenValidationClient c = new KeyCloakTokenValidationClient();
-    ReflectionTestUtils.setField(c, "client", new OkHttpClient());
-    ReflectionTestUtils.setField(c, "environment", env);
+    KeyCloakTokenValidationClient c = new KeyCloakTokenValidationClient(new OkHttpClient(), env);
     return c;
   }
 

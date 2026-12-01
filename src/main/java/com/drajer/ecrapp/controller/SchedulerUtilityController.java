@@ -2,7 +2,6 @@ package com.drajer.ecrapp.controller;
 
 import com.drajer.ecrapp.util.ScheduledTaskUtil;
 import java.io.IOException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,7 +12,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/scheduled-tasks")
 public class SchedulerUtilityController {
 
-  @Autowired private ScheduledTaskUtil scheduledTaskUtil;
+  private final ScheduledTaskUtil scheduledTaskUtil;
+
+  public SchedulerUtilityController(ScheduledTaskUtil scheduledTaskUtil) {
+    this.scheduledTaskUtil = scheduledTaskUtil;
+  }
 
   @PostMapping("/export")
   public ResponseEntity<String> exportScheduledTasks() {

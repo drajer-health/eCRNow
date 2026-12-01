@@ -4,7 +4,6 @@ import com.drajer.sof.dao.ClientDetailsDao;
 import com.drajer.sof.model.ClientDetails;
 import com.drajer.sof.service.ClientDetailsService;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,7 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ClientDetailsServiceImpl implements ClientDetailsService {
 
-  @Autowired ClientDetailsDao clientDetailsDao;
+  private final ClientDetailsDao clientDetailsDao;
+
+  public ClientDetailsServiceImpl(ClientDetailsDao clientDetailsDao) {
+    this.clientDetailsDao = clientDetailsDao;
+  }
 
   public ClientDetails saveOrUpdate(ClientDetails clientDetails) {
     clientDetailsDao.saveOrUpdate(clientDetails);

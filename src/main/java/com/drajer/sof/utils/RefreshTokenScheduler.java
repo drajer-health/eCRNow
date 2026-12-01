@@ -34,7 +34,16 @@ import org.springframework.web.client.RestTemplate;
 public class RefreshTokenScheduler {
 
   /** The task scheduler. */
-  @Autowired ThreadPoolTaskScheduler taskScheduler;
+  final ThreadPoolTaskScheduler taskScheduler;
+
+  public RefreshTokenScheduler() {
+    this(null);
+  }
+
+  @Autowired
+  public RefreshTokenScheduler(ThreadPoolTaskScheduler taskScheduler) {
+    this.taskScheduler = taskScheduler;
+  }
 
   /** The logger. */
   private final Logger logger = LoggerFactory.getLogger(RefreshTokenScheduler.class);

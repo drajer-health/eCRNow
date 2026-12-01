@@ -52,6 +52,7 @@ public class RefreshTokenSchedulerTest {
 
   @Before
   public void setup() {
+    useAFreshActionRepo();
     mockScheduler = mock(ThreadPoolTaskScheduler.class);
     token = newScheduler(mockScheduler);
 
@@ -395,7 +396,7 @@ public class RefreshTokenSchedulerTest {
 
   @Test
   public void testDefaultConstructorLeavesSchedulerForSpringToInject() {
-    // taskScheduler is now an @Autowired field: the default constructor no longer creates one.
+    // taskScheduler is injected through the constructor; the default constructor leaves it null.
     RefreshTokenScheduler standalone = new RefreshTokenScheduler();
     assertNull(standalone.taskScheduler);
 
@@ -404,12 +405,13 @@ public class RefreshTokenSchedulerTest {
   }
 
   /**
-   * RefreshTokenScheduler now uses @Autowired field injection (no-arg constructor only). The
-   * taskScheduler field is package-private and this test is in the same package.
+   * RefreshTokenScheduler uses constructor injection. The taskScheduler field is package-private
+   * and this test is in the same package, so it can read it.
    */
   private static RefreshTokenScheduler newScheduler(ThreadPoolTaskScheduler scheduler) {
-    RefreshTokenScheduler refreshTokenScheduler = new RefreshTokenScheduler();
-    refreshTokenScheduler.taskScheduler = scheduler;
+    //    RefreshTokenScheduler refreshTokenScheduler = new RefreshTokenScheduler();
+    //    refreshTokenScheduler.taskScheduler = scheduler;
+    RefreshTokenScheduler refreshTokenScheduler = new RefreshTokenScheduler(scheduler);
     return refreshTokenScheduler;
   }
 
@@ -426,7 +428,6 @@ public class RefreshTokenSchedulerTest {
    * stored. Each test here starts with a fresh, real ActionRepo and the previous one is put back
    * afterwards, so other test classes are not affected.
    */
-  @Before
   public void useAFreshActionRepo() {
     originalActionRepo = ReflectionTestUtils.getField(ActionRepo.class, "instance");
     ReflectionTestUtils.setField(ActionRepo.class, "instance", null);

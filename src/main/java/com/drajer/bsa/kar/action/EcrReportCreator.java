@@ -11,18 +11,24 @@ import com.drajer.bsa.model.KarProcessingData;
 import com.drajer.bsa.utils.BsaServiceUtils;
 import com.drajer.bsa.utils.R3ToR2DataConverterUtils;
 import com.drajer.bsa.utils.ReportGenerationUtils;
+import ca.uhn.fhir.util.FhirTerser;
 import com.drajer.cda.utils.CdaGeneratorConstants;
 import com.drajer.cdafromr4.CdaEicrGeneratorFromR4;
+import com.drajer.ecrapp.config.SpringConfiguration;
 import com.drajer.ecrapp.model.Eicr;
 import com.drajer.fhirecr.FhirGeneratorConstants;
 import com.drajer.fhirecr.FhirGeneratorUtils;
 import com.drajer.sof.model.LaunchDetails;
 import com.drajer.sof.model.R4FhirData;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -49,21 +55,21 @@ public class EcrReportCreator extends ReportCreator {
 
   // FIX 1: Corrected extension URL constants
   private static final String VERSION_NUM_URL =
-      "http://hl7.org/fhir/StructureDefinition/composition-clinicaldocument-versionNumber";
+          "http://hl7.org/fhir/StructureDefinition/composition-clinicaldocument-versionNumber";
 
   private static final String EICR_INITIATION_TYPE_EXT_URL =
-      "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-initiation-type-extension";
+          "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-initiation-type-extension";
 
   // FIX 1: These two live in us/ph-library, not us/ecr
   private static final String US_PH_INITIATION_REASON_EXT_URL =
-      "http://hl7.org/fhir/us/ph-library/StructureDefinition/us-ph-initiation-reason-extension";
+          "http://hl7.org/fhir/us/ph-library/StructureDefinition/us-ph-initiation-reason-extension";
 
   private static final String US_PH_INFO_RECIPIENT_EXT_URL =
-      "http://hl7.org/fhir/us/ph-library/StructureDefinition/us-ph-information-recipient-extension";
+          "http://hl7.org/fhir/us/ph-library/StructureDefinition/us-ph-information-recipient-extension";
 
   private static final String DEVICE_NAME = "eCRNow/Backend Service App";
   private static final String TRIGGER_CODE_EXT_URL =
-      "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-trigger-code-flag-extension";
+          "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-trigger-code-flag-extension";
   private static final String TRIGGER_CODE_VALUESET_EXT_URL = "triggerCodeValueSet";
   private static final String TRIGGER_CODE_VALUESET_VERSION_EXT_URL = "triggerCodeValueSetVersion";
   private static final String TRIGGER_CODE_VALUE_EXT_URL = "triggerCode";
@@ -72,40 +78,40 @@ public class EcrReportCreator extends ReportCreator {
   private static final String EICR_REPORT_LOINC_CODE_SYSTEM = "http://loinc.org";
   public static final String EICR_REPORT_LOINC_CODE_DISPLAY_NAME = "Public Health Case Report";
   public static final String EICR_DOCUMENT_BUNDLE =
-      "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-document-bundle";
+          "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-document-bundle";
   public static final String EICR_DOC_CONTENT_TYPE = "application/xml;charset=utf-8";
   public static final String BUNDLE_REL_URL = "Bundle/";
   public static final String EICR_COMPOSITION_PROFILE_URL =
-      "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-composition";
+          "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-composition";
   public static final String MESSAGE_PROCESSING_CATEGORY_EXT_URL =
-      "http://hl7.org/fhir/us/ecr/StructureDefinition/us-ph-message-processing-category-extension";
+          "http://hl7.org/fhir/us/ecr/StructureDefinition/us-ph-message-processing-category-extension";
   public static final String MESSAGE_PROCESSING_CATEGORY_CODE = "notification";
   public static final String MESSAGE_HEADER_PROFILE = "";
   public static final String MESSAGE_TYPE_URL =
-      "http://hl7.org/fhir/us/ecr/CodeSystem/us-ph-message-types-codesystem";
+          "http://hl7.org/fhir/us/ecr/CodeSystem/us-ph-message-types-codesystem";
   public static final String NAMED_EVENT_URL =
-      "http://hl7.org/fhir/us/ecr/CodeSystem/us-ph-triggerdefinition-namedevents";
+          "http://hl7.org/fhir/us/ecr/CodeSystem/us-ph-triggerdefinition-namedevents";
 
   private final Logger logger = LoggerFactory.getLogger(EcrReportCreator.class);
 
   @Override
   public Resource createReport(
-      KarProcessingData kd,
-      EhrQueryService ehrService,
-      Set<Resource> inputData,
-      String id,
-      String profile,
-      BsaAction act) {
+          KarProcessingData kd,
+          EhrQueryService ehrService,
+          Set<Resource> inputData,
+          String id,
+          String profile,
+          BsaAction act) {
     return createReport(kd, ehrService, id, profile, act);
   }
 
   @Override
   public Resource createReport(
-      KarProcessingData kd,
-      EhrQueryService ehrService,
-      String dataRequirementId,
-      String profile,
-      BsaAction act) {
+          KarProcessingData kd,
+          EhrQueryService ehrService,
+          String dataRequirementId,
+          String profile,
+          BsaAction act) {
 
     Bundle reportingBundle = null;
 
@@ -114,26 +120,26 @@ public class EcrReportCreator extends ReportCreator {
       logger.info(" Creating a FHIR Eicr Report ");
       reportingBundle = createReportingBundle(profile);
       Bundle contentBundle =
-          getFhirReport(kd, ehrService, dataRequirementId, EICR_DOCUMENT_BUNDLE, act);
+              getFhirReport(kd, ehrService, dataRequirementId, EICR_DOCUMENT_BUNDLE, act);
       MessageHeader mh = createMessageHeader(kd, false, contentBundle);
 
       BundleEntryComponent messageComponent = new BundleEntryComponent();
       messageComponent.setResource(mh);
       messageComponent.setFullUrl(
-          StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
-              + "/"
-              + mh.getResourceType().toString()
-              + "/"
-              + mh.getIdElement().getIdPart());
+              StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
+                      + "/"
+                      + mh.getResourceType().toString()
+                      + "/"
+                      + mh.getIdElement().getIdPart());
 
       BundleEntryComponent contentBundleEntry = new BundleEntryComponent();
       contentBundleEntry.setResource(contentBundle);
       contentBundleEntry.setFullUrl(
-          StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
-              + "/"
-              + contentBundle.getResourceType().toString()
-              + "/"
-              + contentBundle.getIdElement().getIdPart());
+              StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
+                      + "/"
+                      + contentBundle.getResourceType().toString()
+                      + "/"
+                      + contentBundle.getIdElement().getIdPart());
 
       reportingBundle.addEntry(messageComponent);
       reportingBundle.addEntry(contentBundleEntry);
@@ -147,16 +153,16 @@ public class EcrReportCreator extends ReportCreator {
       BundleEntryComponent bec = new BundleEntryComponent();
       bec.setResource(mh);
       bec.setFullUrl(
-          StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
-              + "/"
-              + mh.getResourceType().toString()
-              + "/"
-              + mh.getIdElement().getIdPart());
+              StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
+                      + "/"
+                      + mh.getResourceType().toString()
+                      + "/"
+                      + mh.getIdElement().getIdPart());
 
       reportingBundle.addEntry(bec);
       reportingBundle.addEntry(new BundleEntryComponent().setResource(contentBundle));
     } else if (kd.getKarStatus().getOutputFormat() == OutputContentType.CDA_R30
-        || kd.getKarStatus().getOutputFormat() == OutputContentType.CDA_R31) {
+            || kd.getKarStatus().getOutputFormat() == OutputContentType.CDA_R31) {
 
       logger.info(" Creating a CDA R31 Eicr Report ");
       reportingBundle = createReportingBundle(profile);
@@ -166,11 +172,11 @@ public class EcrReportCreator extends ReportCreator {
       BundleEntryComponent bec = new BundleEntryComponent();
       bec.setResource(mh);
       bec.setFullUrl(
-          StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
-              + "/"
-              + mh.getResourceType().toString()
-              + "/"
-              + mh.getIdElement().getIdPart());
+              StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
+                      + "/"
+                      + mh.getResourceType().toString()
+                      + "/"
+                      + mh.getIdElement().getIdPart());
 
       reportingBundle.addEntry(bec);
       reportingBundle.addEntry(new BundleEntryComponent().setResource(contentBundle));
@@ -187,11 +193,11 @@ public class EcrReportCreator extends ReportCreator {
       BundleEntryComponent bec = new BundleEntryComponent();
       bec.setResource(mh);
       bec.setFullUrl(
-          StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
-              + "/"
-              + mh.getResourceType().toString()
-              + "/"
-              + mh.getIdElement().getIdPart());
+              StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
+                      + "/"
+                      + mh.getResourceType().toString()
+                      + "/"
+                      + mh.getIdElement().getIdPart());
 
       reportingBundle.addEntry(bec);
       reportingBundle.addEntry(new BundleEntryComponent().setResource(contentBundle1));
@@ -203,7 +209,7 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public MessageHeader createMessageHeader(
-      KarProcessingData kd, Boolean cdaFlag, Bundle contentBundle) {
+          KarProcessingData kd, Boolean cdaFlag, Bundle contentBundle) {
 
     MessageHeader header = new MessageHeader();
 
@@ -245,9 +251,9 @@ public class EcrReportCreator extends ReportCreator {
     coding.setSystem(NAMED_EVENT_URL);
     String triggerEvent = kd.getNotificationContext().getTriggerEvent();
     coding =
-        triggerEvent.equalsIgnoreCase("encounter-end")
-            ? coding.setCode("encounter-close")
-            : coding.setCode(triggerEvent);
+            triggerEvent.equalsIgnoreCase("encounter-end")
+                    ? coding.setCode("encounter-close")
+                    : coding.setCode(triggerEvent);
     codeCpt.addCoding(coding);
     header.setReason(codeCpt);
 
@@ -278,11 +284,11 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public Bundle getCdaR11Report(
-      KarProcessingData kd,
-      EhrQueryService ehrService,
-      String dataRequirementId,
-      String profile,
-      BsaAction act) {
+          KarProcessingData kd,
+          EhrQueryService ehrService,
+          String dataRequirementId,
+          String profile,
+          BsaAction act) {
 
     Bundle returnBundle = new Bundle();
     returnBundle.setId(UUID.randomUUID().toString());
@@ -296,24 +302,24 @@ public class EcrReportCreator extends ReportCreator {
       submittedVersionNumber = kd.getPhm().getSubmittedVersionNumber();
     }
     Pair<R4FhirData, LaunchDetails> data =
-        R3ToR2DataConverterUtils.convertKarProcessingDataForCdaGeneration(kd, act);
+            R3ToR2DataConverterUtils.convertKarProcessingDataForCdaGeneration(kd, act);
 
     String outputFileName =
-        KarProcessingData.LOADING_QUERY_FILE_NAME
-            + "_"
-            + kd.getNotificationContext().getPatientId()
-            + "_"
-            + kd.getNotificationContext().getNotificationResourceId();
+            KarProcessingData.LOADING_QUERY_FILE_NAME
+                    + "_"
+                    + kd.getNotificationContext().getPatientId()
+                    + "_"
+                    + kd.getNotificationContext().getNotificationResourceId();
 
     BsaServiceUtils.saveFhirResourceToFile(data.getValue0().getData(), outputFileName);
 
     String eicr =
-        CdaEicrGeneratorFromR4.convertR4FhirBundletoCdaEicr(
-            data.getValue0(),
-            data.getValue1(),
-            ecr,
-            submittedVersionNumber,
-            CdaGeneratorConstants.CDA_EICR_VERSION_R11);
+            CdaEicrGeneratorFromR4.convertR4FhirBundletoCdaEicr(
+                    data.getValue0(),
+                    data.getValue1(),
+                    ecr,
+                    submittedVersionNumber,
+                    CdaGeneratorConstants.CDA_EICR_VERSION_R11);
 
     DocumentReference docref = createR4DocumentReference(kd, eicr, ecr, dataRequirementId);
     returnBundle.addEntry(new BundleEntryComponent().setResource(docref));
@@ -322,11 +328,11 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public Bundle getCdaR31Report(
-      KarProcessingData kd,
-      EhrQueryService ehrService,
-      String dataRequirementId,
-      String profile,
-      BsaAction act) {
+          KarProcessingData kd,
+          EhrQueryService ehrService,
+          String dataRequirementId,
+          String profile,
+          BsaAction act) {
 
     Bundle returnBundle = new Bundle();
     returnBundle.setId(UUID.randomUUID().toString());
@@ -338,7 +344,7 @@ public class EcrReportCreator extends ReportCreator {
     logger.info(" Creating Document Reference Resource ");
     Eicr ecr = new Eicr();
     Pair<R4FhirData, LaunchDetails> data =
-        R3ToR2DataConverterUtils.convertKarProcessingDataForCdaGeneration(kd, act);
+            R3ToR2DataConverterUtils.convertKarProcessingDataForCdaGeneration(kd, act);
 
     Integer submittedVersionNumber = 0;
     if (kd.getPhm() != null) {
@@ -346,21 +352,21 @@ public class EcrReportCreator extends ReportCreator {
     }
 
     String outputFileName =
-        KarProcessingData.LOADING_QUERY_FILE_NAME
-            + "_"
-            + kd.getNotificationContext().getPatientId()
-            + "_"
-            + kd.getNotificationContext().getNotificationResourceId();
+            KarProcessingData.LOADING_QUERY_FILE_NAME
+                    + "_"
+                    + kd.getNotificationContext().getPatientId()
+                    + "_"
+                    + kd.getNotificationContext().getNotificationResourceId();
 
     BsaServiceUtils.saveFhirResourceToFile(data.getValue0().getData(), outputFileName);
 
     String eicr =
-        CdaEicrGeneratorFromR4.convertR4FhirBundletoCdaEicr(
-            data.getValue0(),
-            data.getValue1(),
-            ecr,
-            submittedVersionNumber,
-            CdaGeneratorConstants.CDA_EICR_VERSION_R31);
+            CdaEicrGeneratorFromR4.convertR4FhirBundletoCdaEicr(
+                    data.getValue0(),
+                    data.getValue1(),
+                    ecr,
+                    submittedVersionNumber,
+                    CdaGeneratorConstants.CDA_EICR_VERSION_R31);
 
     DocumentReference docref = createR4DocumentReference(kd, eicr, ecr, dataRequirementId);
     returnBundle.addEntry(new BundleEntryComponent().setResource(docref));
@@ -369,7 +375,7 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public DocumentReference createR4DocumentReference(
-      KarProcessingData kd, String xmlPayload, Eicr ecr, String dataRequirementId) {
+          KarProcessingData kd, String xmlPayload, Eicr ecr, String dataRequirementId) {
     logger.info("Data Requirement ID:{}", dataRequirementId);
 
     DocumentReference documentReference = new DocumentReference();
@@ -395,7 +401,7 @@ public class EcrReportCreator extends ReportCreator {
 
     List<DocumentReference.DocumentReferenceContentComponent> contentList = new ArrayList<>();
     DocumentReference.DocumentReferenceContentComponent contentComp =
-        new DocumentReference.DocumentReferenceContentComponent();
+            new DocumentReference.DocumentReferenceContentComponent();
     Attachment attachment = new Attachment();
     attachment.setTitle("Initial Public Health Case Report");
     attachment.setContentType(EICR_DOC_CONTENT_TYPE);
@@ -408,14 +414,14 @@ public class EcrReportCreator extends ReportCreator {
     documentReference.setContent(contentList);
 
     if (kd.getNotificationContext()
-        .getNotificationResourceType()
-        .equals(ResourceType.Encounter.toString())) {
+            .getNotificationResourceType()
+            .equals(ResourceType.Encounter.toString())) {
       DocumentReference.DocumentReferenceContextComponent docContextComp =
-          new DocumentReference.DocumentReferenceContextComponent();
+              new DocumentReference.DocumentReferenceContextComponent();
       List<Reference> encounterRefList = new ArrayList<>();
       Reference encounterReference = new Reference();
       encounterReference.setReference(
-          "Encounter/" + kd.getNotificationContext().getNotificationResourceId());
+              "Encounter/" + kd.getNotificationContext().getNotificationResourceId());
       encounterRefList.add(encounterReference);
       docContextComp.setEncounter(encounterRefList);
 
@@ -435,15 +441,15 @@ public class EcrReportCreator extends ReportCreator {
   //         dedupe entries by fullUrl
   // ==========================================================================
   public Bundle getFhirReport(
-      KarProcessingData kd, EhrQueryService ehrService, String id, String profile, BsaAction act) {
+          KarProcessingData kd, EhrQueryService ehrService, String id, String profile, BsaAction act) {
 
     Bundle returnBundle = new Bundle();
     returnBundle.setId(id);
     returnBundle.setType(BundleType.DOCUMENT);
     returnBundle.setMeta(
-        ActionUtils.getMeta(
-            DEFAULT_VERSION,
-            (profile != null && !profile.isEmpty()) ? profile : EICR_DOCUMENT_BUNDLE));
+            ActionUtils.getMeta(
+                    DEFAULT_VERSION,
+                    (profile != null && !profile.isEmpty()) ? profile : EICR_DOCUMENT_BUNDLE));
     returnBundle.setTimestamp(Date.from(Instant.now()));
 
     // FIX 12: prefix bundle identifier value with urn:uuid:
@@ -454,11 +460,15 @@ public class EcrReportCreator extends ReportCreator {
 
     logger.info(" Creating R4FhirData");
     Pair<R4FhirData, LaunchDetails> data =
-        R3ToR2DataConverterUtils.convertKarProcessingDataForCdaGeneration(kd, act);
+            R3ToR2DataConverterUtils.convertKarProcessingDataForCdaGeneration(kd, act);
 
     logger.info(" Creating Composition Resource ");
     Set<Resource> resourcesTobeAdded = new HashSet<>();
     Composition comp = createComposition(kd, resourcesTobeAdded, data);
+
+    // Ensure every resource referenced (transitively) by a bundle member is itself included as an
+    // entry, so that no Reference dangles during validation.
+    addReferencedResources(kd, resourcesTobeAdded);
 
     String baseUrl = StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/");
 
@@ -466,7 +476,7 @@ public class EcrReportCreator extends ReportCreator {
     BundleEntryComponent becComp = new BundleEntryComponent();
     becComp.setResource(comp);
     String fullUrlComp =
-        baseUrl + "/" + comp.getResourceType().toString() + "/" + comp.getIdElement().getIdPart();
+            baseUrl + "/" + comp.getResourceType().toString() + "/" + comp.getIdElement().getIdPart();
     becComp.setFullUrl(fullUrlComp);
     returnBundle.addEntry(becComp);
 
@@ -476,7 +486,7 @@ public class EcrReportCreator extends ReportCreator {
 
     for (Resource res : resourcesTobeAdded) {
       String entryFullUrl =
-          baseUrl + "/" + res.getResourceType().toString() + "/" + res.getIdElement().getIdPart();
+              baseUrl + "/" + res.getResourceType().toString() + "/" + res.getIdElement().getIdPart();
       if (seenFullUrls.contains(entryFullUrl)) {
         continue;
       }
@@ -492,10 +502,83 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   // ==========================================================================
+  // addReferencedResources — generic transitive closure so that every resource
+  // referenced (directly or indirectly) by a bundle member is itself included as
+  // an entry. Targets are resolved against the resources fetched into
+  // KarProcessingData; references pointing at resources that were not fetched
+  // (e.g. placeholder ids in the source data) are skipped.
+  // ==========================================================================
+  public void addReferencedResources(KarProcessingData kd, Set<Resource> resTobeAdded) {
+
+    // Index every fetched input resource by "ResourceType/id" and by bare id, so that relative,
+    // absolute and urn:uuid references can all be resolved.
+    Map<String, Resource> index = new HashMap<>();
+    for (Set<Resource> resources : kd.getFhirInputDataByType().values()) {
+      if (resources == null) {
+        continue;
+      }
+      for (Resource r : resources) {
+        String idPart = r.getIdElement().getIdPart();
+        if (idPart == null) {
+          continue;
+        }
+        index.putIfAbsent(r.fhirType() + "/" + idPart, r);
+        index.putIfAbsent(idPart, r);
+      }
+    }
+
+    FhirTerser terser = SpringConfiguration.ctx.newTerser();
+    Deque<Resource> toProcess = new ArrayDeque<>(resTobeAdded);
+
+    while (!toProcess.isEmpty()) {
+      Resource current = toProcess.poll();
+
+      for (Reference ref : terser.getAllPopulatedChildElementsOfType(current, Reference.class)) {
+        Resource target = resolveReference(ref, index);
+        if (target != null && resTobeAdded.add(target)) {
+          // Newly added — walk its references too.
+          toProcess.add(target);
+        }
+      }
+    }
+  }
+
+  public Resource resolveReference(Reference ref, Map<String, Resource> index) {
+
+    String refStr = ref.getReference();
+    if (refStr == null || refStr.isEmpty()) {
+      return null;
+    }
+
+    String type = null;
+    String idPart;
+    if (refStr.startsWith("urn:uuid:")) {
+      idPart = refStr.substring("urn:uuid:".length());
+    } else {
+      IdType id = new IdType(refStr);
+      type = id.getResourceType();
+      idPart = id.getIdPart();
+    }
+
+    if (idPart == null || idPart.isEmpty()) {
+      return null;
+    }
+
+    if (type != null) {
+      Resource byTypeAndId = index.get(type + "/" + idPart);
+      if (byTypeAndId != null) {
+        return byTypeAndId;
+      }
+    }
+
+    return index.get(idPart);
+  }
+
+  // ==========================================================================
   // createComposition — fixes 3, 4, 5, 6, 8, 9, 10
   // ==========================================================================
   public Composition createComposition(
-      KarProcessingData kd, Set<Resource> resTobeAdded, Pair<R4FhirData, LaunchDetails> data) {
+          KarProcessingData kd, Set<Resource> resTobeAdded, Pair<R4FhirData, LaunchDetails> data) {
 
     Composition comp = new Composition();
     comp.setId(UUID.randomUUID().toString());
@@ -517,10 +600,10 @@ public class EcrReportCreator extends ReportCreator {
 
     // Type
     comp.setType(
-        FhirGeneratorUtils.getCodeableConcept(
-            FhirGeneratorConstants.LOINC_CS_URL,
-            FhirGeneratorConstants.ECR_COMP_TYPE_CODE,
-            FhirGeneratorConstants.ECR_COMP_TYPE_CODE_DISPLAY));
+            FhirGeneratorUtils.getCodeableConcept(
+                    FhirGeneratorConstants.LOINC_CS_URL,
+                    FhirGeneratorConstants.ECR_COMP_TYPE_CODE,
+                    FhirGeneratorConstants.ECR_COMP_TYPE_CODE_DISPLAY));
 
     // Subject
     Set<Resource> patients = kd.getResourcesByType(ResourceType.Patient.toString());
@@ -537,7 +620,7 @@ public class EcrReportCreator extends ReportCreator {
     } else {
 
       logger.error(
-          " Cannot setup the patient for Composition, need to determine best approach to deal with the error. ");
+              " Cannot setup the patient for Composition, need to determine best approach to deal with the error. ");
     }
 
     // Encounter
@@ -552,7 +635,7 @@ public class EcrReportCreator extends ReportCreator {
       resTobeAdded.add(encounter);
     } else if (encounters != null && !encounters.isEmpty() && encounters.size() > 1) {
       logger.error(
-          "Received more than one encounter for processing which is erroneous, using the first one.");
+              "Received more than one encounter for processing which is erroneous, using the first one.");
       comp.getEncounter().setResource(encounters.iterator().next());
     }
 
@@ -574,9 +657,9 @@ public class EcrReportCreator extends ReportCreator {
       org = new Organization();
       org.setId(UUID.randomUUID().toString());
       org.setName(
-          kd.getHealthcareSetting() != null && kd.getHealthcareSetting().getOrgName() != null
-              ? kd.getHealthcareSetting().getOrgName()
-              : "Unknown Healthcare Organization");
+              kd.getHealthcareSetting() != null && kd.getHealthcareSetting().getOrgName() != null
+                      ? kd.getHealthcareSetting().getOrgName()
+                      : "Unknown Healthcare Organization");
     }
     Reference orgRef = new Reference();
     String reference = org.fhirType() + "/" + org.getIdElement().getIdPart();
@@ -692,7 +775,7 @@ public class EcrReportCreator extends ReportCreator {
   public List<Practitioner> addAuthors(KarProcessingData kd, Composition comp) {
 
     List<Practitioner> authors =
-        ReportCreationUtilities.getPractitioners(kd, V3ParticipationType.AUT);
+            ReportCreationUtilities.getPractitioners(kd, V3ParticipationType.AUT);
 
     if (authors != null && !authors.isEmpty()) {
       Practitioner author = authors.get(0);
@@ -708,163 +791,163 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public SectionComponent getSection(
-      SectionTypeEnum st, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
+          SectionTypeEnum st, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
     return getSectionComponent(st, kd, data);
   }
 
   public SectionComponent getSectionComponent(
-      SectionTypeEnum st, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
+          SectionTypeEnum st, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
 
     SectionComponent sc = null;
 
     switch (st) {
       case REASON_FOR_VISIT:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.REASON_FOR_VISIT_CODE,
-                FhirGeneratorConstants.REASON_FOR_VISIT_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.REASON_FOR_VISIT_CODE,
+                        FhirGeneratorConstants.REASON_FOR_VISIT_CODE_DISPLAY);
         populateReasonForVisitNarrative(sc, kd, data);
         break;
 
       case CHIEF_COMPLAINT:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.CHIEF_COMPLAINT_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.CHIEF_COMPLAINT_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.CHIEF_COMPLAINT_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.CHIEF_COMPLAINT_SECTION_LOINC_CODE_DISPLAY);
         populateChiefComplaintNarrative(sc, kd, data);
         break;
 
       case HISTORY_OF_PRESENT_ILLNESS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE_DISPLAY);
         populateDefaultNarrative(sc, kd);
         break;
 
       case REVIEW_OF_SYSTEMS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.REVIEW_OF_SYSTEMS_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.REVIEW_OF_SYSTEMS_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.REVIEW_OF_SYSTEMS_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.REVIEW_OF_SYSTEMS_SECTION_LOINC_CODE_DISPLAY);
         populateDefaultNarrative(sc, kd);
         break;
 
       case PROBLEM:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.PROBLEM_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.PROBLEM_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.PROBLEM_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.PROBLEM_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case MEDICAL_HISTORY:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.PAST_MEDICAL_HISTORY_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.PAST_MEDICAL_HISTORY_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.PAST_MEDICAL_HISTORY_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.PAST_MEDICAL_HISTORY_SECTION_LOINC_CODE_DISPLAY);
         populateDefaultNarrative(sc, kd);
         break;
 
       case MEDICATION_ADMINISTERED:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.MEDICATION_ADMINISTERED_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.MEDICATION_ADMINISTERED_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.MEDICATION_ADMINISTERED_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.MEDICATION_ADMINISTERED_SECTION_LOINC_CODE_DISPLAY);
         break;
 
       case ADMISSION_MEDICATIONS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.ADMISSION_MEDICATIONS_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.ADMISSION_MEDICATIONS_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.ADMISSION_MEDICATIONS_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.ADMISSION_MEDICATIONS_SECTION_LOINC_CODE_DISPLAY);
         break;
 
       case MEDICATIONS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.MEDICATIONS_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.MEDICATIONS_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.MEDICATIONS_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.MEDICATIONS_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case RESULTS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.RESULTS_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.RESULTS_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.RESULTS_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.RESULTS_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case PLAN_OF_TREATMENT:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.PLAN_OF_TREATMENT_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.PLAN_OF_TREATMENT_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.PLAN_OF_TREATMENT_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.PLAN_OF_TREATMENT_SECTION_LOINC_CODE_DISPLAY);
         break;
 
       case IMMUNIZATIONS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.IMMUNIZATION_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.IMMUNIZATION_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.IMMUNIZATION_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.IMMUNIZATION_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case PROCEDURES:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.PROCEDURE_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.PROCEDURE_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.PROCEDURE_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.PROCEDURE_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case VITAL_SIGNS:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.VITAL_SIGNS_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.VITAL_SIGNS_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.VITAL_SIGNS_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.VITAL_SIGNS_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case SOCIAL_HISTORY:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.SOCIAL_HISTORY_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.SOCIAL_HISTORY_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.SOCIAL_HISTORY_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.SOCIAL_HISTORY_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case PREGNANCY:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.PREGNANCY_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.PREGNANCY_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.PREGNANCY_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.PREGNANCY_SECTION_LOINC_CODE_DISPLAY);
 
         break;
 
       case EMERGENCY_OUTBREAK_SECTION:
         sc =
-            FhirGeneratorUtils.getSectionComponent(
-                FhirGeneratorConstants.LOINC_CS_URL,
-                FhirGeneratorConstants.EMERGENCY_OUTBREAK_SECTION_LOINC_CODE,
-                FhirGeneratorConstants.EMERGENCY_OUTBREAK_SECTION_LOINC_CODE_DISPLAY);
+                FhirGeneratorUtils.getSectionComponent(
+                        FhirGeneratorConstants.LOINC_CS_URL,
+                        FhirGeneratorConstants.EMERGENCY_OUTBREAK_SECTION_LOINC_CODE,
+                        FhirGeneratorConstants.EMERGENCY_OUTBREAK_SECTION_LOINC_CODE_DISPLAY);
         populateDefaultNarrative(sc, kd);
         break;
 
@@ -916,7 +999,7 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public void populateReasonForVisitNarrative(
-      SectionComponent sc, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
+          SectionComponent sc, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
     logger.info("Creating Reason for Visit Narrative ");
     Narrative val = new Narrative();
     val.setStatus(NarrativeStatus.ADDITIONAL);
@@ -927,16 +1010,16 @@ public class EcrReportCreator extends ReportCreator {
       val.setDivAsString(encounter.getText().getDivAsString());
     } else if (encounter != null && encounter.hasReasonCode()) {
       val.setDivAsString(
-          ReportGenerationUtils.getTextForCodeableConcepts(encounter.getReasonCode()));
+              ReportGenerationUtils.getTextForCodeableConcepts(encounter.getReasonCode()));
     } else {
       val.setDivAsString(
-          "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Reason for Visit Information</div>");
+              "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Reason for Visit Information</div>");
     }
     sc.setText(val);
   }
 
   public void populateChiefComplaintNarrative(
-      SectionComponent sc, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
+          SectionComponent sc, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
     logger.info("Creating Chief Complaint Narrative ");
 
     if (sc == null) {
@@ -947,7 +1030,7 @@ public class EcrReportCreator extends ReportCreator {
     Narrative val = new Narrative();
     val.setStatus(NarrativeStatus.ADDITIONAL);
     val.setDivAsString(
-        "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Chief Complaint Information</div>");
+            "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Chief Complaint Information</div>");
     sc.setText(val);
   }
 
@@ -962,31 +1045,31 @@ public class EcrReportCreator extends ReportCreator {
     Narrative val = new Narrative();
     val.setStatus(NarrativeStatus.ADDITIONAL);
     val.setDivAsString(
-        "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Narrative Information</div>");
+            "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Narrative Information</div>");
     sc.setText(val);
   }
 
   public void populateTextNarrative(
-      SectionComponent sc, KarProcessingData kd, Set<Resource> resTobeAdded) {
+          SectionComponent sc, KarProcessingData kd, Set<Resource> resTobeAdded) {
     logger.info("Adding Narrative ");
 
     Narrative val = new Narrative();
     val.setStatus(NarrativeStatus.ADDITIONAL);
 
     String resultString =
-        resTobeAdded.stream()
-            .map(dres -> (DomainResource) (dres))
-            .collect(Collectors.toList())
-            .stream()
-            .filter(tdres -> tdres.hasText())
-            .map(strres -> strres.getText().getDivAsString())
-            .collect(Collectors.joining(", "));
+            resTobeAdded.stream()
+                    .map(dres -> (DomainResource) (dres))
+                    .collect(Collectors.toList())
+                    .stream()
+                    .filter(tdres -> tdres.hasText())
+                    .map(strres -> strres.getText().getDivAsString())
+                    .collect(Collectors.joining(", "));
 
     if (resultString != null && !resultString.isEmpty()) {
       val.setDivAsString(resultString);
     } else {
       val.setDivAsString(
-          "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Text Elements found in resources to generate narrative</div>");
+              "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Text Elements found in resources to generate narrative</div>");
     }
 
     sc.setText(val);
@@ -1006,11 +1089,11 @@ public class EcrReportCreator extends ReportCreator {
   // FIX 11: addEntries — only populate narrative when textResources is non-empty
   // ==========================================================================
   public void addEntries(
-      R4FhirData data,
-      ResourceType rt,
-      KarProcessingData kd,
-      SectionComponent sc,
-      Set<Resource> resTobeAdded) {
+          R4FhirData data,
+          ResourceType rt,
+          KarProcessingData kd,
+          SectionComponent sc,
+          Set<Resource> resTobeAdded) {
 
     if (sc == null) {
       return;
@@ -1022,50 +1105,50 @@ public class EcrReportCreator extends ReportCreator {
     Set<Resource> textResources = new HashSet<>();
     ObservationCategory filteredCategory = ObservationCategory.NULL;
     if ((resourcesByType == null || resourcesByType.isEmpty())
-        && data != null
-        && data.getData() != null
-        && data.getData().getEntry() != null) {
+            && data != null
+            && data.getData() != null
+            && data.getData().getEntry() != null) {
       resourcesByType =
-          data.getData().getEntry().stream()
-              .map(Bundle.BundleEntryComponent::getResource)
-              .filter(resource -> resource.fhirType().equals(rt.toString()))
-              .collect(Collectors.toSet());
+              data.getData().getEntry().stream()
+                      .map(Bundle.BundleEntryComponent::getResource)
+                      .filter(resource -> resource.fhirType().equals(rt.toString()))
+                      .collect(Collectors.toSet());
     }
 
     if (ReportGenerationUtils.isPregnancySection(sc)) {
       res = ReportGenerationUtils.filterPregnancyObservations(resourcesByType);
     } else if (resourcesByType != null
-        && rt == ResourceType.Observation
-        && Boolean.TRUE.equals(isResultsSection(sc))) {
+            && rt == ResourceType.Observation
+            && Boolean.TRUE.equals(isResultsSection(sc))) {
       res = filterObservationsByCategory(resourcesByType, ObservationCategory.LABORATORY.toCode());
       filteredCategory = ObservationCategory.LABORATORY;
     } else if (resourcesByType != null
-        && rt == ResourceType.Observation
-        && Boolean.TRUE.equals(isVitalsSection(sc))) {
+            && rt == ResourceType.Observation
+            && Boolean.TRUE.equals(isVitalsSection(sc))) {
       res = filterObservationsByCategory(resourcesByType, ObservationCategory.VITALSIGNS.toCode());
       if (data != null && data.getVitalObs() != null) {
         List<Resource> resources =
-            data.getVitalObs().stream().map(obs -> (Resource) obs).collect(Collectors.toList());
+                data.getVitalObs().stream().map(obs -> (Resource) obs).collect(Collectors.toList());
         res.addAll(resources);
       }
       filteredCategory = ObservationCategory.VITALSIGNS;
     } else if (resourcesByType != null
-        && rt == ResourceType.Observation
-        && Boolean.TRUE.equals(isSocialHistorySection(sc))) {
+            && rt == ResourceType.Observation
+            && Boolean.TRUE.equals(isSocialHistorySection(sc))) {
       res =
-          filterObservationsByCategory(resourcesByType, ObservationCategory.SOCIALHISTORY.toCode());
+              filterObservationsByCategory(resourcesByType, ObservationCategory.SOCIALHISTORY.toCode());
       filteredCategory = ObservationCategory.SOCIALHISTORY;
 
       if (ReportGenerationUtils.isSocialHistorySection(sc)) {
         res = ReportGenerationUtils.filterSocialHistoryObservations(res);
       }
     } else if (resourcesByType != null
-        && rt == ResourceType.DiagnosticReport
-        && Boolean.TRUE.equals(isResultsSection(sc))) {
+            && rt == ResourceType.DiagnosticReport
+            && Boolean.TRUE.equals(isResultsSection(sc))) {
       res = filterDiagnosticReports(resourcesByType, true);
     } else if (resourcesByType != null
-        && rt == ResourceType.DiagnosticReport
-        && Boolean.TRUE.equals(isPlanOfTreatmentSection(sc))) {
+            && rt == ResourceType.DiagnosticReport
+            && Boolean.TRUE.equals(isPlanOfTreatmentSection(sc))) {
       res = filterDiagnosticReports(resourcesByType, false);
     } else {
       res = resourcesByType;
@@ -1101,11 +1184,11 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public void addExtensionIfAppropriate(
-      Reference ref,
-      Resource res,
-      KarProcessingData kd,
-      ResourceType rt,
-      ObservationCategory filteredCategory) {
+          Reference ref,
+          Resource res,
+          KarProcessingData kd,
+          ResourceType rt,
+          ObservationCategory filteredCategory) {
 
     List<BsaActionStatus> status = kd.getActionStatusByType(ActionType.CHECK_TRIGGER_CODES);
 
@@ -1118,7 +1201,7 @@ public class EcrReportCreator extends ReportCreator {
         logger.info(" Trigger codes have been found for resource {}", rt);
 
         Pair<Boolean, ReportableMatchedTriggerCode> matchCode =
-            resourceHasMatchedCode(res, ctcs, filteredCategory);
+                resourceHasMatchedCode(res, ctcs, filteredCategory);
 
         if (Boolean.TRUE.equals(matchCode.getValue0()) && matchCode.getValue1() != null) {
 
@@ -1168,7 +1251,7 @@ public class EcrReportCreator extends ReportCreator {
   }
 
   public Pair<Boolean, ReportableMatchedTriggerCode> resourceHasMatchedCode(
-      Resource res, CheckTriggerCodeStatus ctcs, ObservationCategory filteredCategory) {
+          Resource res, CheckTriggerCodeStatus ctcs, ObservationCategory filteredCategory) {
 
     Pair<Boolean, ReportableMatchedTriggerCode> mtc = new Pair<>(false, null);
 
@@ -1244,15 +1327,15 @@ public class EcrReportCreator extends ReportCreator {
 
   public Boolean isResultsSection(SectionComponent sc) {
     if (sc != null
-        && sc.getCode() != null
-        && sc.getCode().getCodingFirstRep() != null
-        && sc.getCode().getCodingFirstRep().getSystem() != null
-        && sc.getCode()
+            && sc.getCode() != null
+            && sc.getCode().getCodingFirstRep() != null
+            && sc.getCode().getCodingFirstRep().getSystem() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getSystem()
             .contentEquals(FhirGeneratorConstants.LOINC_CS_URL)
-        && sc.getCode().getCodingFirstRep().getCode() != null
-        && sc.getCode()
+            && sc.getCode().getCodingFirstRep().getCode() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getCode()
             .contentEquals(FhirGeneratorConstants.RESULTS_SECTION_LOINC_CODE)) {
@@ -1264,15 +1347,15 @@ public class EcrReportCreator extends ReportCreator {
 
   public Boolean isVitalsSection(SectionComponent sc) {
     if (sc != null
-        && sc.getCode() != null
-        && sc.getCode().getCodingFirstRep() != null
-        && sc.getCode().getCodingFirstRep().getSystem() != null
-        && sc.getCode()
+            && sc.getCode() != null
+            && sc.getCode().getCodingFirstRep() != null
+            && sc.getCode().getCodingFirstRep().getSystem() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getSystem()
             .contentEquals(FhirGeneratorConstants.LOINC_CS_URL)
-        && sc.getCode().getCodingFirstRep().getCode() != null
-        && sc.getCode()
+            && sc.getCode().getCodingFirstRep().getCode() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getCode()
             .contentEquals(FhirGeneratorConstants.VITAL_SIGNS_SECTION_LOINC_CODE)) {
@@ -1284,15 +1367,15 @@ public class EcrReportCreator extends ReportCreator {
 
   public Boolean isSocialHistorySection(SectionComponent sc) {
     if (sc != null
-        && sc.getCode() != null
-        && sc.getCode().getCodingFirstRep() != null
-        && sc.getCode().getCodingFirstRep().getSystem() != null
-        && sc.getCode()
+            && sc.getCode() != null
+            && sc.getCode().getCodingFirstRep() != null
+            && sc.getCode().getCodingFirstRep().getSystem() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getSystem()
             .contentEquals(FhirGeneratorConstants.LOINC_CS_URL)
-        && sc.getCode().getCodingFirstRep().getCode() != null
-        && sc.getCode()
+            && sc.getCode().getCodingFirstRep().getCode() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getCode()
             .contentEquals(FhirGeneratorConstants.SOCIAL_HISTORY_SECTION_LOINC_CODE)) {
@@ -1304,15 +1387,15 @@ public class EcrReportCreator extends ReportCreator {
 
   public Boolean isPlanOfTreatmentSection(SectionComponent sc) {
     if (sc != null
-        && sc.getCode() != null
-        && sc.getCode().getCodingFirstRep() != null
-        && sc.getCode().getCodingFirstRep().getSystem() != null
-        && sc.getCode()
+            && sc.getCode() != null
+            && sc.getCode().getCodingFirstRep() != null
+            && sc.getCode().getCodingFirstRep().getSystem() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getSystem()
             .contentEquals(FhirGeneratorConstants.LOINC_CS_URL)
-        && sc.getCode().getCodingFirstRep().getCode() != null
-        && sc.getCode()
+            && sc.getCode().getCodingFirstRep().getCode() != null
+            && sc.getCode()
             .getCodingFirstRep()
             .getCode()
             .contentEquals(FhirGeneratorConstants.PLAN_OF_TREATMENT_SECTION_LOINC_CODE)) {
@@ -1336,7 +1419,7 @@ public class EcrReportCreator extends ReportCreator {
     }
 
     Set<Resource> outputMeasureReports =
-        kd.getOutputDataById(ResourceType.MeasureReport.toString());
+            kd.getOutputDataById(ResourceType.MeasureReport.toString());
 
     if (outputMeasureReports == null || outputMeasureReports.isEmpty()) {
       outputMeasureReports = kd.getOutputDataById("measurereport");
@@ -1344,7 +1427,7 @@ public class EcrReportCreator extends ReportCreator {
 
     if (outputMeasureReports != null && !outputMeasureReports.isEmpty()) {
       logger.info(
-          "Measure Reports found in output data for processing: {}", outputMeasureReports.size());
+              "Measure Reports found in output data for processing: {}", outputMeasureReports.size());
       return outputMeasureReports;
     }
 

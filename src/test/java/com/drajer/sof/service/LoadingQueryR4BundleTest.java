@@ -61,9 +61,10 @@ public class LoadingQueryR4BundleTest {
 
     r4FhirData = new R4FhirData();
 
-    loadingQueryR4Bundle = new LoadingQueryR4Bundle();
-    loadingQueryR4Bundle.fhirContextInitializer = fhirContextInitializer;
-    loadingQueryR4Bundle.r4ResourcesData = r4ResourcesData;
+    //    loadingQueryR4Bundle = new LoadingQueryR4Bundle();
+    //    loadingQueryR4Bundle.fhirContextInitializer = fhirContextInitializer;
+    //    loadingQueryR4Bundle.r4ResourcesData = r4ResourcesData;
+    loadingQueryR4Bundle = new LoadingQueryR4Bundle(fhirContextInitializer, r4ResourcesData);
 
     when(fhirContextInitializer.getFhirContext("R4")).thenReturn(fhirContext);
     when(fhirContextInitializer.createClient(any(), any(), any())).thenReturn(client);

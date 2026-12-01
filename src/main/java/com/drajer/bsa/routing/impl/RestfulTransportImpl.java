@@ -10,7 +10,6 @@ import org.apache.http.client.utils.URIBuilder;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -24,9 +23,15 @@ public class RestfulTransportImpl implements DataTransportInterface {
 
   private static final Logger logger = LoggerFactory.getLogger(RestfulTransportImpl.class);
 
-  @Autowired RestApiAuthorizationHeaderIf authorizationService;
+  private final RestApiAuthorizationHeaderIf authorizationService;
 
-  @Autowired private RestTemplate restTemplate;
+  private final RestTemplate restTemplate;
+
+  public RestfulTransportImpl(
+      RestApiAuthorizationHeaderIf authorizationService, RestTemplate restTemplate) {
+    this.authorizationService = authorizationService;
+    this.restTemplate = restTemplate;
+  }
 
   @Override
   public void sendEicrDataUsingDirect(KarProcessingData data) {

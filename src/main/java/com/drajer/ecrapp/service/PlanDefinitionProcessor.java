@@ -50,7 +50,6 @@ import org.hl7.fhir.r4.model.TriggerDefinition.TriggerType;
 import org.hl7.fhir.r4.model.ValueSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -69,17 +68,20 @@ public class PlanDefinitionProcessor {
 
   public static final String ERSD_BUNDLE_ID_STRING = "rctc";
 
-  @Autowired
-  @Qualifier("esrdGenericClient")
-  private IGenericClient esrdClient;
+  private final IGenericClient esrdClient;
 
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
 
-  @Autowired
-  @Qualifier("valueSetServiceImpl")
-  ValueSetService valueSetService;
+  private final ValueSetService valueSetService;
+
+  public PlanDefinitionProcessor(
+      @Qualifier("esrdGenericClient") IGenericClient esrdClient,
+      @Qualifier("jsonParser") IParser jsonParser,
+      @Qualifier("valueSetServiceImpl") ValueSetService valueSetService) {
+    this.esrdClient = esrdClient;
+    this.jsonParser = jsonParser;
+    this.valueSetService = valueSetService;
+  }
 
   @Value("${ersd.file.location:default.json}")
   String ersdFileLocation;

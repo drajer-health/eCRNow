@@ -39,7 +39,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -50,7 +49,7 @@ public class WorkflowServiceTest {
   /** The real ActionRepo singleton, restored after each test (setUp replaces it with a mock). */
   private Object savedActionRepoInstance;
 
-  @InjectMocks private WorkflowService workflowService;
+  private WorkflowService workflowService;
 
   @Mock private TriggerQueryService triggerQueryService;
   @Mock private LoadingQueryService loadingQueryService;
@@ -75,21 +74,40 @@ public class WorkflowServiceTest {
 
   @Before
   public void setUp() throws Exception {
-    setField(workflowService, "triggerQueryService", triggerQueryService);
-    setField(workflowService, "loadingQueryService", loadingQueryService);
-    setField(workflowService, "launchService", launchService);
-    setField(workflowService, "clientDetailService", clientDetailsService);
-    setField(workflowService, "taskScheduler", taskScheduler);
-    setField(workflowService, "eicrRRService", eicrRRService);
-    setField(workflowService, "directTansport", directTransport);
-    setField(workflowService, "directReceiver", directReceiver);
-    setField(workflowService, "restApiTransport", restApiSender);
-    setField(workflowService, "mapper", mapper);
-    setField(workflowService, "scheduler", scheduler);
-    setField(workflowService, "taskConfiguration", taskConfiguration);
-    setField(workflowService, "schedulerService", schedulerService);
-    setField(workflowService, "appConfig", appConfig);
-    setField(workflowService, "fhirContextInitializer", fhirContextInitializer);
+    //    setField(workflowService, "triggerQueryService", triggerQueryService);
+    //    setField(workflowService, "loadingQueryService", loadingQueryService);
+    //    setField(workflowService, "launchService", launchService);
+    //    setField(workflowService, "clientDetailService", clientDetailsService);
+    //    setField(workflowService, "taskScheduler", taskScheduler);
+    //    setField(workflowService, "eicrRRService", eicrRRService);
+    //    setField(workflowService, "directTansport", directTransport);
+    //    setField(workflowService, "directReceiver", directReceiver);
+    //    setField(workflowService, "restApiTransport", restApiSender);
+    //    setField(workflowService, "mapper", mapper);
+    //    setField(workflowService, "scheduler", scheduler);
+    //    setField(workflowService, "taskConfiguration", taskConfiguration);
+    //    setField(workflowService, "schedulerService", schedulerService);
+    //    setField(workflowService, "appConfig", appConfig);
+    //    setField(workflowService, "fhirContextInitializer", fhirContextInitializer);
+
+    workflowService =
+        new WorkflowService(
+            triggerQueryService,
+            loadingQueryService,
+            launchService,
+            clientDetailsService,
+            taskScheduler,
+            eicrRRService,
+            directTransport,
+            restApiSender,
+            directReceiver,
+            mapper,
+            scheduler,
+            taskConfiguration,
+            schedulerService,
+            appConfig,
+            fhirContextInitializer);
+
     setField(workflowService, "schematronFileLocation", "schematron-location");
     setField(workflowService, "logFileLocation", "log-location");
     setField(workflowService, "xsdSchemasLocation", "xsd-location");

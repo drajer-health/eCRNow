@@ -37,7 +37,6 @@ import org.opencds.cqf.fhir.utility.repository.InMemoryFhirRepository;
 import org.opencds.cqf.fhir.utility.repository.RestRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
@@ -76,12 +75,18 @@ public class SpringConfiguration {
   @Value("${disable.hostname.verifier}")
   private boolean disableHostnameVerifier;
 
-  @Autowired RetryStatusCode retryStatusCode;
+  private final RetryStatusCode retryStatusCode;
   public static final String ERSD_FHIR_BASE_SERVER = "https://ersd.aimsplatform.org/api/fhir";
 
   public static final FhirContext ctx = FhirContext.forR4();
 
-  @Autowired FHIRRetryTemplateConfig fhirRetryTemplateConfig;
+  FHIRRetryTemplateConfig fhirRetryTemplateConfig;
+
+  public SpringConfiguration(
+      RetryStatusCode retryStatusCode, FHIRRetryTemplateConfig fhirRetryTemplateConfig) {
+    this.retryStatusCode = retryStatusCode;
+    this.fhirRetryTemplateConfig = fhirRetryTemplateConfig;
+  }
 
   public void setFhirRetryTemplateConfig(FHIRRetryTemplateConfig fhirRetryTemplateConfig) {
     this.fhirRetryTemplateConfig = fhirRetryTemplateConfig;

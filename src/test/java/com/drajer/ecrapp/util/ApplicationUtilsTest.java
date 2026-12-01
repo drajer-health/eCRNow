@@ -327,8 +327,9 @@ public class ApplicationUtilsTest {
   @Test
   public void testReadBundleFromFile_InvalidFile() {
     IParser jsonParserMock = Mockito.mock(IParser.class);
-    ApplicationUtils appUtils = new ApplicationUtils();
-    appUtils.jsonParser = jsonParserMock;
+    //    ApplicationUtils appUtils = new ApplicationUtils();
+    //    appUtils.jsonParser = jsonParserMock;
+    ApplicationUtils appUtils = new ApplicationUtils(jsonParserMock);
     Bundle bundle = appUtils.readBundleFromFile("nonexistent.json");
     assertNull(bundle); // should handle exception gracefully
   }
@@ -336,8 +337,9 @@ public class ApplicationUtilsTest {
   @Test
   public void testReadDstu2BundleFromFile_InvalidFile() {
     IParser jsonParserMock = Mockito.mock(IParser.class);
-    ApplicationUtils appUtils = new ApplicationUtils();
-    appUtils.jsonParser = jsonParserMock;
+    //    ApplicationUtils appUtils = new ApplicationUtils();
+    //    appUtils.jsonParser = jsonParserMock;
+    ApplicationUtils appUtils = new ApplicationUtils(jsonParserMock);
     ca.uhn.fhir.model.dstu2.resource.Bundle bundle =
         appUtils.readDstu2BundleFromFile("nonexistent.json");
     assertNull(bundle);
@@ -346,8 +348,9 @@ public class ApplicationUtilsTest {
   @Test
   public void testReadDstu2BundleFromString_ValidString() {
     IParser jsonParserMock = Mockito.mock(IParser.class);
-    ApplicationUtils appUtils = new ApplicationUtils();
-    appUtils.jsonParser = jsonParserMock;
+    //    ApplicationUtils appUtils = new ApplicationUtils();
+    //    appUtils.jsonParser = jsonParserMock;
+    ApplicationUtils appUtils = new ApplicationUtils(jsonParserMock);
     String data = "{ \"resourceType\": \"Bundle\", \"type\": \"collection\" }";
     ca.uhn.fhir.model.dstu2.resource.Bundle bundle = appUtils.readDstu2BundleFromString(data);
     assertNotNull(bundle);
@@ -568,8 +571,9 @@ public class ApplicationUtilsTest {
 
   @Test
   public void readDstu2BundleFromFile_readsTheRealBundleAndReturnsNullForAMissingFile() {
-    ApplicationUtils utils = new ApplicationUtils();
-    utils.jsonParser = Mockito.mock(IParser.class);
+    //    ApplicationUtils utils = new ApplicationUtils();
+    //    utils.jsonParser = Mockito.mock(IParser.class);
+    ApplicationUtils utils = new ApplicationUtils(Mockito.mock(IParser.class));
 
     ca.uhn.fhir.model.dstu2.resource.Bundle bundle =
         utils.readDstu2BundleFromFile(

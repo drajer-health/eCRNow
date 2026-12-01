@@ -27,7 +27,6 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
 public class RestApiSenderTest {
@@ -53,14 +52,14 @@ public class RestApiSenderTest {
   }
 
   /**
-   * RestApiSender now uses @Autowired field injection (no-arg constructor only) and both fields are
-   * private, so they are set through reflection.
+   * RestApiSender uses constructor injection, so both dependencies are passed to its constructor.
    */
   private static RestApiSender newSender(
       AuthorizationService authService, RestTemplate restTemplate) {
-    RestApiSender sender = new RestApiSender();
-    ReflectionTestUtils.setField(sender, "authorizationService", authService);
-    ReflectionTestUtils.setField(sender, "restTemplate", restTemplate);
+    //    RestApiSender sender = new RestApiSender();
+    //    ReflectionTestUtils.setField(sender, "authorizationService", authService);
+    //    ReflectionTestUtils.setField(sender, "restTemplate", restTemplate);
+    RestApiSender sender = new RestApiSender(authService, restTemplate);
     return sender;
   }
 

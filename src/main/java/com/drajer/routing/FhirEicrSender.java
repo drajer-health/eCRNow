@@ -7,7 +7,6 @@ import com.drajer.sof.utils.FhirContextInitializer;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -22,9 +21,14 @@ public class FhirEicrSender {
 
   private final Logger logger = LoggerFactory.getLogger(FhirEicrSender.class);
 
-  @Autowired FhirContextInitializer contextInitializer;
+  private final FhirContextInitializer contextInitializer;
 
-  @Autowired Authorization authorization;
+  private final Authorization authorization;
+
+  public FhirEicrSender(FhirContextInitializer contextInitializer, Authorization authorization) {
+    this.contextInitializer = contextInitializer;
+    this.authorization = authorization;
+  }
 
   @Value("${eicr.fhir.server.url}")
   private String fhirServerURL;

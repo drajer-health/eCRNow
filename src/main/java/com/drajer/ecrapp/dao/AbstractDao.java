@@ -2,11 +2,14 @@ package com.drajer.ecrapp.dao;
 
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 
 public abstract class AbstractDao {
 
-  @Autowired private SessionFactory sessionFactory;
+  private final SessionFactory sessionFactory;
+
+  protected AbstractDao(SessionFactory sessionFactory) {
+    this.sessionFactory = sessionFactory;
+  }
 
   protected Session getSession() {
     return sessionFactory.getCurrentSession();

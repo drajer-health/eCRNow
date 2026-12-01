@@ -12,6 +12,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import org.hibernate.Session;
+import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
@@ -32,6 +33,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Repository
 @Transactional
 public class NotificationContextDaoImpl extends AbstractDao implements NotificationContextDao {
+
+  public NotificationContextDaoImpl(SessionFactory sessionFactory) {
+    super(sessionFactory);
+  }
 
   @Override
   public NotificationContext saveOrUpdate(NotificationContext nc) {

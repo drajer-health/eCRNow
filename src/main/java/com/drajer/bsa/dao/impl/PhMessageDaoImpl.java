@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import org.apache.commons.lang3.StringUtils;
+import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,10 @@ public class PhMessageDaoImpl extends AbstractDao implements PhMessageDao {
   public static final String RESPONSE_RECEIVED_TIME = "responseReceivedTime";
   public static final String SUBMITTED_VERSION_NUMBER = "submittedVersionNumber";
   public static final String SUMMARY_FLAG = "summaryFlag";
+
+  public PhMessageDaoImpl(SessionFactory sessionFactory) {
+    super(sessionFactory);
+  }
 
   /**
    * Properties selected when summaryFlag is true. The order must match the arguments of the

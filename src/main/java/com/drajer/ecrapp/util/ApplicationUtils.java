@@ -41,7 +41,6 @@ import org.hl7.fhir.r4.model.ValueSet.ValueSetExpansionComponent;
 import org.hl7.fhir.r4.model.ValueSet.ValueSetExpansionContainsComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.stereotype.Service;
@@ -51,11 +50,11 @@ public class ApplicationUtils {
 
   public static final String EXCEPTION_READING_FILE = "Exception Reading File";
 
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
 
-  public ApplicationUtils() {}
+  public ApplicationUtils(@Qualifier("jsonParser") IParser jsonParser) {
+    this.jsonParser = jsonParser;
+  }
 
   private static final Logger logger = LoggerFactory.getLogger(ApplicationUtils.class);
 

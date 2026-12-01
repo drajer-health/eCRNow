@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,10 @@ public class PublicHealthMessagesDaoImpl extends AbstractDao implements PublicHe
   public static final String RESPONSE_PROCESSING_INS = "responseProcessingInstruction";
   public static final String RESPONSE_PROCESSING_STATUS = "responseProcessingStatus";
   public static final String SUBMISSION_MESSAGE_STATUS = "submissionMessageStatus";
+
+  public PublicHealthMessagesDaoImpl(SessionFactory sessionFactory) {
+    super(sessionFactory);
+  }
 
   @Override
   public PublicHealthMessage saveOrUpdate(PublicHealthMessage message) {

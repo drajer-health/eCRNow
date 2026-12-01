@@ -54,9 +54,10 @@ public class TriggerQueryR4BundleTest {
 
   @Before
   public void setUp() {
-    triggerQueryR4Bundle = new TriggerQueryR4Bundle();
-    triggerQueryR4Bundle.fhirContextInitializer = fhirContextInitializer;
-    triggerQueryR4Bundle.r4ResourcesData = r4ResourcesData;
+    //    triggerQueryR4Bundle = new TriggerQueryR4Bundle();
+    //    triggerQueryR4Bundle.fhirContextInitializer = fhirContextInitializer;
+    //    triggerQueryR4Bundle.r4ResourcesData = r4ResourcesData;
+    triggerQueryR4Bundle = new TriggerQueryR4Bundle(fhirContextInitializer, r4ResourcesData);
     fhirContext = FhirContext.forR4();
 
     launchDetails = new LaunchDetails();

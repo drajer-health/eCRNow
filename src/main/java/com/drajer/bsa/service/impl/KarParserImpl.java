@@ -87,7 +87,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
@@ -122,7 +121,7 @@ public class KarParserImpl implements KarParser {
   private final Logger logger = LoggerFactory.getLogger(KarParserImpl.class);
   private static final Logger logger2 = LoggerFactory.getLogger(KarParserImpl.class);
 
-  @Autowired AutowireCapableBeanFactory beanFactory;
+  private final AutowireCapableBeanFactory beanFactory;
 
   @Value("${kar.directory:default}")
   String karDirectory;
@@ -160,63 +159,107 @@ public class KarParserImpl implements KarParser {
   @Value("${eicr.R31.schematron.file.location}")
   String eicrCdaR31SchematronPath;
 
-  @Autowired BsaServiceUtils utils;
+  private final BsaServiceUtils utils;
 
   // Autowired to pass to action processors.
-  @Autowired BsaScheduler scheduler;
+  private final BsaScheduler scheduler;
 
-  @Autowired KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
+  private final KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
 
   // TODO: instantiate meassureService, executionService and libraryEvaluationService in class
   // constructor
-  @Autowired R4MeasureService measureService;
+  private final R4MeasureService measureService;
 
   // @Autowired R4CqlExecutionService executionService;
 
-  @Autowired
-  @Qualifier("R4CqlExecutionEvaluator")
-  ObjectProvider<R4CqlExecutionService> expressionEvaluators;
+  private final ObjectProvider<R4CqlExecutionService> expressionEvaluators;
 
-  @Autowired KarResolvedVariableCache karResolvedVariableCache;
+  private final KarResolvedVariableCache karResolvedVariableCache;
 
-  @Autowired R4LibraryEvaluationService libraryEvaluationService;
+  private final R4LibraryEvaluationService libraryEvaluationService;
 
   // Autowired to pass to Actions
-  @Autowired PublicHealthMessagesDao phDao;
+  private final PublicHealthMessagesDao phDao;
 
   // The healthcare setting data access object
-  @Autowired HealthcareSettingsDao hsDao;
+  private final HealthcareSettingsDao hsDao;
 
-  @Autowired SubscriptionGeneratorService subscriptionGeneratorService;
+  private final SubscriptionGeneratorService subscriptionGeneratorService;
 
   // The EHR query interface
-  @Autowired EhrQueryService ehrInterface;
+  private final EhrQueryService ehrInterface;
 
-  @Autowired DirectTransportImpl directInterface;
+  private final DirectTransportImpl directInterface;
 
-  @Autowired RestfulTransportImpl restSubmitter;
+  private final RestfulTransportImpl restSubmitter;
 
-  @Autowired AuthorizationUtils authUtils;
+  private final AuthorizationUtils authUtils;
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
-  @Autowired PublicHealthAuthorityService publicHealthAuthorityService;
+  private final PublicHealthAuthorityService publicHealthAuthorityService;
 
-  @Autowired TimeZoneDao timezoneDao;
+  private final TimeZoneDao timezoneDao;
 
-  @Autowired InMemoryFhirRepository repository;
+  private final InMemoryFhirRepository repository;
 
   // Autowired to update Persistent Kar Repos
-  @Autowired KarService karService;
+  private final KarService karService;
   HashMap<String, Set<KnowledgeArtifact>> localKars;
   HashMap<String, String> localKarRepoUrlToName;
 
   // Autowired to pass to actions
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
 
-  @Autowired RestTemplate restTemplate;
+  private final RestTemplate restTemplate;
+
+  public KarParserImpl(
+      AutowireCapableBeanFactory beanFactory,
+      BsaServiceUtils utils,
+      BsaScheduler scheduler,
+      KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem,
+      R4MeasureService measureService,
+      @Qualifier("R4CqlExecutionEvaluator")
+          ObjectProvider<R4CqlExecutionService> expressionEvaluators,
+      KarResolvedVariableCache karResolvedVariableCache,
+      R4LibraryEvaluationService libraryEvaluationService,
+      PublicHealthMessagesDao phDao,
+      HealthcareSettingsDao hsDao,
+      SubscriptionGeneratorService subscriptionGeneratorService,
+      EhrQueryService ehrInterface,
+      DirectTransportImpl directInterface,
+      RestfulTransportImpl restSubmitter,
+      AuthorizationUtils authUtils,
+      FhirContextInitializer fhirContextInitializer,
+      PublicHealthAuthorityService publicHealthAuthorityService,
+      TimeZoneDao timezoneDao,
+      InMemoryFhirRepository repository,
+      KarService karService,
+      @Qualifier("jsonParser") IParser jsonParser,
+      RestTemplate restTemplate) {
+    this.beanFactory = beanFactory;
+    this.utils = utils;
+    this.scheduler = scheduler;
+    this.knowledgeArtifactRepositorySystem = knowledgeArtifactRepositorySystem;
+    this.measureService = measureService;
+    this.expressionEvaluators = expressionEvaluators;
+    this.karResolvedVariableCache = karResolvedVariableCache;
+    this.libraryEvaluationService = libraryEvaluationService;
+    this.phDao = phDao;
+    this.hsDao = hsDao;
+    this.subscriptionGeneratorService = subscriptionGeneratorService;
+    this.ehrInterface = ehrInterface;
+    this.directInterface = directInterface;
+    this.restSubmitter = restSubmitter;
+    this.authUtils = authUtils;
+    this.fhirContextInitializer = fhirContextInitializer;
+    this.publicHealthAuthorityService = publicHealthAuthorityService;
+    this.timezoneDao = timezoneDao;
+    this.repository = repository;
+    this.karService = karService;
+    this.jsonParser = jsonParser;
+    this.restTemplate = restTemplate;
+  }
 
   @Value("${report-validator.endpoint}")
   private String validatorEndpoint;

@@ -27,7 +27,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -38,7 +37,11 @@ public class DirectResponseReceiver extends RRReceiver {
   private static final String IMAP = "imap";
   private static final String INBOX = "Inbox";
 
-  @Autowired EicrRRService rrService;
+  private final EicrRRService rrService;
+
+  public DirectResponseReceiver(EicrRRService rrService) {
+    this.rrService = rrService;
+  }
 
   @Override
   public Object receiveRespone(Object context) {

@@ -9,13 +9,17 @@ import java.util.Collections;
 import java.util.List;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 @Repository("valueSetDaoImpl")
 public class ValueSetDaoImpl extends AbstractDao implements ValueSetDao {
 
-  @Autowired private SessionFactory sessionFactory;
+  private final SessionFactory sessionFactory;
+
+  public ValueSetDaoImpl(SessionFactory sessionFactory) {
+    super(sessionFactory);
+    this.sessionFactory = sessionFactory;
+  }
 
   @Override
   public ValueSetModel getValueSetById(int id) {
