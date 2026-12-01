@@ -6,7 +6,6 @@ import com.drajer.bsa.model.KnowledgeArtifactRepository;
 import com.drajer.bsa.service.KarService;
 import java.util.Date;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,7 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class KarServiceImpl implements KarService {
 
-  @Autowired KarDao karDao;
+  private final KarDao karDao;
+
+  public KarServiceImpl(KarDao karDao) {
+    this.karDao = karDao;
+  }
 
   @Override
   public KnowledgeArtifactRepository saveOrUpdate(KnowledgeArtifactRepository kar) {

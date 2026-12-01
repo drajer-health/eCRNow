@@ -51,10 +51,11 @@ public class BackendAuthorizationServiceImplTest {
 
   @Before
   public void setUp() {
-    AESEncryption aesEncryption = new AESEncryption();
+    AESEncryption aesEncryption = new AESEncryption(environment);
     ReflectionTestUtils.setField(aesEncryption, "secretKey", "2314");
     backendAuthorizationService.jwksLocation = KEYSTORE_FILE;
     backendAuthorizationService.password = KEY_STORE_PASSWORD;
+    startWireMock();
   }
 
   @Test
@@ -166,7 +167,6 @@ public class BackendAuthorizationServiceImplTest {
   private WireMockServer wireMockServer;
   private Configuration.Defaults previousDefaults;
 
-  @Before
   public void startWireMock() {
     wireMockServer = new WireMockServer(WireMockConfiguration.options().dynamicPort());
     wireMockServer.start();

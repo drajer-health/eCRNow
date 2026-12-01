@@ -131,20 +131,30 @@ public class EicrServiceImplTest {
   }
 
   /**
-   * EicrServiceImpl now uses @Autowired/@Value field injection (no-arg constructor only). This test
-   * is in the same package, so the package-private fields are set directly and processOrphanRr is
-   * set through its setter.
+   * EicrServiceImpl uses constructor injection, so the mocks are passed to its constructor and
+   * processOrphanRr is set through its setter.
    */
   private EicrServiceImpl newService(boolean processOrphanRr) {
-    EicrServiceImpl service = new EicrServiceImpl();
-    service.eicrDao = eicrDao;
-    service.clientDetailservice = clientDetailsService;
-    service.launchDetailsService = launchDetailsService;
-    service.tokenScheduler = tokenScheduler;
-    service.authorization = authorization;
-    service.fhirContextInitializer = fhirContextInitializer;
-    service.r4ResourcesData = r4ResourcesData;
-    service.restTemplate = restTemplate;
+    //    EicrServiceImpl service = new EicrServiceImpl();
+    //    service.eicrDao = eicrDao;
+    //    service.clientDetailservice = clientDetailsService;
+    //    service.launchDetailsService = launchDetailsService;
+    //    service.tokenScheduler = tokenScheduler;
+    //    service.authorization = authorization;
+    //    service.fhirContextInitializer = fhirContextInitializer;
+    //    service.r4ResourcesData = r4ResourcesData;
+    //    service.restTemplate = restTemplate;
+
+    EicrServiceImpl service =
+        new EicrServiceImpl(
+            eicrDao,
+            clientDetailsService,
+            launchDetailsService,
+            tokenScheduler,
+            authorization,
+            fhirContextInitializer,
+            r4ResourcesData,
+            restTemplate);
     service.setProcessOrphanRr(processOrphanRr);
     return service;
   }

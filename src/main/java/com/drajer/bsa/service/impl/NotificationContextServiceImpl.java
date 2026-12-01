@@ -6,7 +6,6 @@ import com.drajer.bsa.service.NotificationContextService;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class NotificationContextServiceImpl implements NotificationContextService {
 
-  @Autowired NotificationContextDao ncDao;
+  private final NotificationContextDao ncDao;
+
+  public NotificationContextServiceImpl(NotificationContextDao ncDao) {
+    this.ncDao = ncDao;
+  }
 
   /**
    * Method to create or update a NotificationContext.

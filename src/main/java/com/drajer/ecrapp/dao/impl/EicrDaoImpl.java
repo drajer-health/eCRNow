@@ -12,6 +12,7 @@ import jakarta.persistence.criteria.Root;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,10 @@ public class EicrDaoImpl extends AbstractDao implements EicrDao {
   public static final String RESPONSE_DOC_ID = "responseDocId";
   public static final String SET_ID = "setId";
   public static final String X_REQUEST_ID = "xRequestId";
+
+  public EicrDaoImpl(SessionFactory sessionFactory) {
+    super(sessionFactory);
+  }
 
   public Eicr saveOrUpdate(Eicr eicr) {
     persistOrMerge(eicr, eicr.getId());

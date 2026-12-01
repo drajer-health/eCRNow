@@ -805,11 +805,7 @@ public class CdaResultGenerator {
 
     lrEntry.append(CdaGeneratorUtils.getXmlForII(details.getAssigningAuthorityId(), id));
 
-    if (obsCodeXml != null) {
-      lrEntry.append(obsCodeXml.getValue1());
-    } else {
-      logger.warn("Unable to add code as the xml is null");
-    }
+    lrEntry.append(obsCodeXml.getValue1());
 
     lrEntry.append(
         CdaGeneratorUtils.getXmlForCD(

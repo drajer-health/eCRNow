@@ -26,16 +26,21 @@ import org.hl7.fhir.r4.model.Encounter.EncounterParticipantComponent;
 import org.javatuples.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.stereotype.Component;
 
 @Component
 public class R4ResourcesData {
 
-  @Autowired FhirContextInitializer resourceData;
+  final FhirContextInitializer resourceData;
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  final FhirContextInitializer fhirContextInitializer;
+
+  public R4ResourcesData(
+      FhirContextInitializer resourceData, FhirContextInitializer fhirContextInitializer) {
+    this.resourceData = resourceData;
+    this.fhirContextInitializer = fhirContextInitializer;
+  }
 
   private final Logger logger = LoggerFactory.getLogger(R4ResourcesData.class);
 

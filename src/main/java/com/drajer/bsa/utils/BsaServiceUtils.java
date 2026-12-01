@@ -19,6 +19,7 @@ import com.drajer.ecrapp.config.QueryReaderConfig;
 import com.drajer.fhirecr.FhirGeneratorConstants;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.Nullable;
 import jakarta.annotation.PostConstruct;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
@@ -51,7 +52,6 @@ import org.hl7.fhir.r4.model.ValueSet.ValueSetExpansionContainsComponent;
 import org.javatuples.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -70,9 +70,7 @@ public class BsaServiceUtils {
 
   private static final Logger logger = LoggerFactory.getLogger(BsaServiceUtils.class);
 
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
 
   @Value("${bsa.output.directory}")
   String debugDirectory;
@@ -80,10 +78,18 @@ public class BsaServiceUtils {
   @Value("${save.debug.files:true}")
   boolean saveDebugToFiles;
 
-  @Autowired(required = false)
-  Map<String, BsaActionStatus> actions;
+  private final Map<String, BsaActionStatus> actions;
 
-  @Autowired private QueryReaderConfig queryReaderConfig;
+  private final QueryReaderConfig queryReaderConfig;
+
+  public BsaServiceUtils(
+      @Qualifier("jsonParser") IParser jsonParser,
+      @Nullable Map<String, BsaActionStatus> actions,
+      QueryReaderConfig queryReaderConfig) {
+    this.jsonParser = jsonParser;
+    this.actions = actions;
+    this.queryReaderConfig = queryReaderConfig;
+  }
 
   private static String DEBUG_DIRECTORY;
   private static IParser FHIR_JSON_PARSER;

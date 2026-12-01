@@ -8,6 +8,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import org.hibernate.SessionFactory;
 import org.hibernate.query.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class LaunchDetailsDaoImpl extends AbstractDao implements LaunchDetailsDao {
 
   private final Logger logger = LoggerFactory.getLogger(LaunchDetailsDaoImpl.class);
+
+  public LaunchDetailsDaoImpl(SessionFactory sessionFactory) {
+    super(sessionFactory);
+  }
 
   public LaunchDetails saveOrUpdate(LaunchDetails authDetails) {
     persistOrMerge(authDetails, authDetails.getId());

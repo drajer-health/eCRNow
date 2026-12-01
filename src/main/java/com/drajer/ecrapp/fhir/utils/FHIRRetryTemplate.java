@@ -13,11 +13,9 @@ import org.springframework.stereotype.Component;
 public class FHIRRetryTemplate implements GenericRetryTemplate, InitializingBean {
 
   // To make this class more generic, configure this retry template inclass
-  @Autowired
-  @Qualifier("ECRRetryTemplate")
-  private RetryTemplate retryTemplate;
+  private final RetryTemplate retryTemplate;
 
-  @Autowired FHIRRetryTemplateConfig fhirRetryTemplateConfig;
+  private final FHIRRetryTemplateConfig fhirRetryTemplateConfig;
 
   @Value("${ecr.fhir.retry.enabled:false}")
   protected Boolean isRetryEnabled;
@@ -25,7 +23,15 @@ public class FHIRRetryTemplate implements GenericRetryTemplate, InitializingBean
   private static FHIRRetryTemplate fhirRetryTemplate;
 
   public FHIRRetryTemplate(RetryTemplate retryTemplate) {
+    this(retryTemplate, null);
+  }
+
+  @Autowired
+  public FHIRRetryTemplate(
+      @Qualifier("ECRRetryTemplate") RetryTemplate retryTemplate,
+      FHIRRetryTemplateConfig fhirRetryTemplateConfig) {
     this.retryTemplate = retryTemplate;
+    this.fhirRetryTemplateConfig = fhirRetryTemplateConfig;
   }
 
   public FHIRRetryTemplateConfig getFhirRetryTemplateConfig() {

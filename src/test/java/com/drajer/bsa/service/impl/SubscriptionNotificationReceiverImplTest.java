@@ -67,12 +67,15 @@ public class SubscriptionNotificationReceiverImplTest {
     //    receiver =
     //     new SubscriptionNotificationReceiverImpl(
     //        ncDao, hsDao, karProcessor, karRepository, FhirContext.forR4Cached().newJsonParser());
-    receiver = new SubscriptionNotificationReceiverImpl();
-    receiver.ncDao = ncDao;
-    receiver.hsDao = hsDao;
-    receiver.karProcessor = karProcessor;
-    receiver.knowledgeArtifactRepositorySystem = karRepository;
-    receiver.jsonParser = FhirContext.forR4Cached().newJsonParser();
+    //  receiver = new SubscriptionNotificationReceiverImpl();
+    //  receiver.ncDao = ncDao;
+    //  receiver.hsDao = hsDao;
+    //  receiver.karProcessor = karProcessor;
+    //  receiver.knowledgeArtifactRepositorySystem = karRepository;
+    //  receiver.jsonParser = FhirContext.forR4Cached().newJsonParser();
+    receiver =
+        new SubscriptionNotificationReceiverImpl(
+            ncDao, hsDao, karProcessor, karRepository, FhirContext.forR4Cached().newJsonParser());
     ReflectionTestUtils.setField(receiver, "tokenRefreshThreshold", 25);
 
     notification =

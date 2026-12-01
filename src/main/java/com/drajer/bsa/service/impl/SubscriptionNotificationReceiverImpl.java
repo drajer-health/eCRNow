@@ -31,7 +31,6 @@ import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ResourceType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -43,20 +42,35 @@ import org.springframework.transaction.annotation.Transactional;
  * @author nbashyam
  */
 @Service
-@Transactional
+// java:S8989: make the rollback behavior for checked exceptions explicit. This matches the Spring
+// default this class has always run with: InvalidLaunchContext / InvalidNotification do NOT roll
+// back the transaction, so the NotificationContext rows saved before the throw are kept, which
+// the relaunch and re-process flows rely on.
+@Transactional(noRollbackFor = {InvalidLaunchContext.class, InvalidNotification.class})
 public class SubscriptionNotificationReceiverImpl implements SubscriptionNotificationReceiver {
 
-  @Autowired NotificationContextDao ncDao;
+  private final NotificationContextDao ncDao;
 
-  @Autowired HealthcareSettingsDao hsDao;
+  private final HealthcareSettingsDao hsDao;
 
-  @Autowired KarProcessor karProcessor;
+  private final KarProcessor karProcessor;
 
-  @Autowired KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
+  private final KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
 
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
+
+  public SubscriptionNotificationReceiverImpl(
+      NotificationContextDao ncDao,
+      HealthcareSettingsDao hsDao,
+      KarProcessor karProcessor,
+      KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem,
+      @Qualifier("jsonParser") IParser jsonParser) {
+    this.ncDao = ncDao;
+    this.hsDao = hsDao;
+    this.karProcessor = karProcessor;
+    this.knowledgeArtifactRepositorySystem = knowledgeArtifactRepositorySystem;
+    this.jsonParser = jsonParser;
+  }
 
   /** The token refresh threshold value for refreshing access tokens */
   @Value("${token.refresh.threshold:25}")

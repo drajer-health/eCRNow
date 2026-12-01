@@ -12,7 +12,6 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
@@ -21,7 +20,11 @@ public class AESEncryption {
 
   private static final Logger logger = LoggerFactory.getLogger(AESEncryption.class);
 
-  @Autowired private Environment environment;
+  private final Environment environment;
+
+  public AESEncryption(Environment environment) {
+    this.environment = environment;
+  }
 
   private static String secretKey;
 

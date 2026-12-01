@@ -90,7 +90,7 @@ public class ActionRepoTest {
   @Test
   public void testDirectAndRestTransport() {
     DirectEicrSender direct = new DirectEicrSender();
-    RestApiSender rest = new RestApiSender();
+    RestApiSender rest = new RestApiSender(null, null);
     repo.setDirectTransport(direct);
     repo.setRestTransport(rest);
     assertSame(direct, repo.getDirectTransport());

@@ -62,7 +62,6 @@ import org.javatuples.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
@@ -76,7 +75,7 @@ public class BsaServiceUtilsTest {
 
   @Mock QueryReaderConfig queryReaderConfig;
 
-  @InjectMocks BsaServiceUtils bsaServiceUtils;
+  BsaServiceUtils bsaServiceUtils;
 
   @Mock KnowledgeArtifactRepositorySystem knowledgeArtifactRepositorySystem;
 
@@ -89,6 +88,9 @@ public class BsaServiceUtilsTest {
   @Before
   public void initializeTestData() throws Exception {
 
+    IParser iParser = mock(IParser.class);
+    bsaServiceUtils = new BsaServiceUtils(iParser, null, queryReaderConfig);
+
     ReflectionTestUtils.setField(bsaServiceUtils, "SAVE_DEBUG_TO_FILES", true);
     ReflectionTestUtils.setField(bsaServiceUtils, "debugDirectory", "src/test/resources/bsa/");
     ReflectionTestUtils.setField(bsaServiceUtils, "DEBUG_DIRECTORY", "src/test/resources/bsa/");
@@ -99,11 +101,9 @@ public class BsaServiceUtilsTest {
         .when(queryReaderConfig.getQuery(any()))
         .thenReturn("SELECT current_setting('timezone')");
 
-    IParser iParser = mock(IParser.class);
     iParser.setOmitResourceId(true);
     iParser.setStripVersionsFromReferences(true);
 
-    ReflectionTestUtils.setField(bsaServiceUtils, "jsonParser", iParser);
     ReflectionTestUtils.setField(bsaServiceUtils, "FHIR_JSON_PARSER", iParser);
 
     String notificationBundle =

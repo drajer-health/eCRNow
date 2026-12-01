@@ -1434,22 +1434,23 @@ public class R4ResourcesDataTest {
 
   @Test
   public void constructors_createInstances() {
-    assertNotNull(new R4ResourcesData());
+    assertNotNull(new R4ResourcesData(null, null));
     R4ResourcesData wired = newR4ResourcesData(resourceDataMock);
     assertSame(resourceDataMock, wired.resourceData);
     assertSame(resourceDataMock, wired.fhirContextInitializer);
   }
 
   /**
-   * R4ResourcesData now uses @Autowired field injection (no-arg constructor only). It has two
-   * FhirContextInitializer fields (resourceData and fhirContextInitializer); both get the same mock
-   * so every lookup in the main class goes through it. The fields are package-private and this test
-   * is in the same package.
+   * R4ResourcesData uses constructor injection. It has two FhirContextInitializer fields
+   * (resourceData and fhirContextInitializer); both get the same mock so every lookup in the main
+   * class goes through it. The fields are package-private and this test is in the same package, so
+   * it can read them.
    */
   private static R4ResourcesData newR4ResourcesData(FhirContextInitializer initializer) {
-    R4ResourcesData data = new R4ResourcesData();
-    data.resourceData = initializer;
-    data.fhirContextInitializer = initializer;
+    //    R4ResourcesData data = new R4ResourcesData();
+    //    data.resourceData = initializer;
+    //    data.fhirContextInitializer = initializer;
+    R4ResourcesData data = new R4ResourcesData(initializer, initializer);
     return data;
   }
 

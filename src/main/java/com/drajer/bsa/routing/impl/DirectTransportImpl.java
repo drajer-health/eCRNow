@@ -27,7 +27,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -45,7 +44,11 @@ public class DirectTransportImpl implements DataTransportInterface {
   private static final String IMAP = "imap";
   private static final String INBOX = "Inbox";
 
-  @Autowired RrReceiver rrReceiver;
+  private final RrReceiver rrReceiver;
+
+  public DirectTransportImpl(RrReceiver rrReceiver) {
+    this.rrReceiver = rrReceiver;
+  }
 
   @Value("${bsa.output.directory:bsa-output}")
   String logDirectory;

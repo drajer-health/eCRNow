@@ -77,7 +77,6 @@ import org.hl7.fhir.r4.model.ServiceRequest.ServiceRequestStatus;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -148,15 +147,26 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
   private HashMap<String, HashMap<String, String>> customQueries;
 
   /** The Authorization utils class enables the BSA to get an access token. */
-  @Autowired AuthorizationUtils authUtils;
+  private final AuthorizationUtils authUtils;
 
   /** The HealthcareSettings Dao to save Healthcare Setting state as needed */
-  @Autowired HealthcareSettingsDao hsDao;
+  private final HealthcareSettingsDao hsDao;
 
   /** The FHIR Context Initializer necessary to retrieve FHIR resources */
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
-  @Autowired FhirOperationExecutor fhirOperationExecutor;
+  private final FhirOperationExecutor fhirOperationExecutor;
+
+  public EhrFhirR4QueryServiceImpl(
+      AuthorizationUtils authUtils,
+      HealthcareSettingsDao hsDao,
+      FhirContextInitializer fhirContextInitializer,
+      FhirOperationExecutor fhirOperationExecutor) {
+    this.authUtils = authUtils;
+    this.hsDao = hsDao;
+    this.fhirContextInitializer = fhirContextInitializer;
+    this.fhirOperationExecutor = fhirOperationExecutor;
+  }
 
   /**
    * The attribute contains the directory of custom query files. Each Kar will have its own file

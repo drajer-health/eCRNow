@@ -13,15 +13,20 @@ import java.util.Date;
 import org.hl7.fhir.r4.model.Bundle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class TriggerQueryR4Bundle {
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
-  @Autowired R4ResourcesData r4ResourcesData;
+  private final R4ResourcesData r4ResourcesData;
+
+  public TriggerQueryR4Bundle(
+      FhirContextInitializer fhirContextInitializer, R4ResourcesData r4ResourcesData) {
+    this.fhirContextInitializer = fhirContextInitializer;
+    this.r4ResourcesData = r4ResourcesData;
+  }
 
   private static final Logger logger = LoggerFactory.getLogger(TriggerQueryR4Bundle.class);
 

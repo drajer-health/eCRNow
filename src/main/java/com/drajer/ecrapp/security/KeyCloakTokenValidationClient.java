@@ -8,7 +8,6 @@ import okhttp3.*;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -29,10 +28,15 @@ public class KeyCloakTokenValidationClient {
   private String clientId;
   private String clientSecret;
 
-  @Autowired OkHttpClient client;
+  private final OkHttpClient client;
 
-  @Autowired private Environment environment;
+  private final Environment environment;
   private boolean credentialsFetched = false;
+
+  public KeyCloakTokenValidationClient(OkHttpClient client, Environment environment) {
+    this.client = client;
+    this.environment = environment;
+  }
 
   public boolean validateToken(HttpServletRequest request) {
     LOGGER.info("Entry - validateToken Method in KeyCloakTokenValidationClient");

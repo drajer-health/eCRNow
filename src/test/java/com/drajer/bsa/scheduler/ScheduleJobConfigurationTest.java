@@ -41,10 +41,9 @@ public class ScheduleJobConfigurationTest {
 
   @Before
   public void setUp() {
-    config = new ScheduleJobConfiguration();
+    config = new ScheduleJobConfiguration(karProcessor);
 
     ReflectionTestUtils.setField(config, "timerRetries", 3);
-    ReflectionTestUtils.setField(config, "karProcessor", karProcessor);
 
     task = config.sampleOneTimeJob();
 

@@ -19,7 +19,6 @@ import org.hl7.fhir.r4.model.ValueSet.ConceptSetComponent;
 import org.hl7.fhir.r4.model.ValueSet.ValueSetComposeComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -28,13 +27,16 @@ public class ValueSetServiceImpl implements ValueSetService {
 
   private final Logger logger = LoggerFactory.getLogger(ValueSetServiceImpl.class);
 
-  @Autowired
-  @Qualifier("jsonParser")
-  IParser jsonParser;
+  private final IParser jsonParser;
 
-  @Autowired
-  @Qualifier("valueSetDaoImpl")
-  ValueSetDao valueSetDao;
+  private final ValueSetDao valueSetDao;
+
+  public ValueSetServiceImpl(
+      @Qualifier("jsonParser") IParser jsonParser,
+      @Qualifier("valueSetDaoImpl") ValueSetDao valueSetDao) {
+    this.jsonParser = jsonParser;
+    this.valueSetDao = valueSetDao;
+  }
 
   @Override
   public void createValueSet(ValueSet valueSet) {

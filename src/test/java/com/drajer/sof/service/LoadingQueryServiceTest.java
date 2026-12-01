@@ -37,8 +37,9 @@ public class LoadingQueryServiceTest {
 
   @Before
   public void setUp() {
-    loadingQueryService = new LoadingQueryService();
-    loadingQueryService.generateR4Bundle = generateR4Bundle;
+    //    loadingQueryService = new LoadingQueryService();
+    //    loadingQueryService.generateR4Bundle = generateR4Bundle;
+    loadingQueryService = new LoadingQueryService(generateR4Bundle);
     launchDetails = new LaunchDetails();
     startDate = new Date();
     endDate = new Date();

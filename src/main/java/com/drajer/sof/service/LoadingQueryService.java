@@ -8,14 +8,17 @@ import com.drajer.sof.model.R4FhirData;
 import java.util.Date;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LoadingQueryService implements AbstractQueryService {
 
-  @Autowired LoadingQueryR4Bundle generateR4Bundle;
+  private final LoadingQueryR4Bundle generateR4Bundle;
+
+  public LoadingQueryService(LoadingQueryR4Bundle generateR4Bundle) {
+    this.generateR4Bundle = generateR4Bundle;
+  }
 
   private final Logger logger = LoggerFactory.getLogger(LoadingQueryService.class);
 

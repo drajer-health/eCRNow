@@ -4,7 +4,6 @@ import com.drajer.bsa.dao.HealthcareSettingsDao;
 import com.drajer.bsa.model.HealthcareSetting;
 import com.drajer.bsa.service.HealthcareSettingsService;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class HealthcareSettingsServiceImpl implements HealthcareSettingsService {
 
-  @Autowired HealthcareSettingsDao hsDao;
+  private final HealthcareSettingsDao hsDao;
+
+  public HealthcareSettingsServiceImpl(HealthcareSettingsDao hsDao) {
+    this.hsDao = hsDao;
+  }
 
   /**
    * Method to create or update a HealthcareSetting.

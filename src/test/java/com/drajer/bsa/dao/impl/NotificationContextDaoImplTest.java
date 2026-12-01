@@ -20,7 +20,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentMatchers;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.powermock.modules.junit4.PowerMockRunner;
 
@@ -60,12 +59,14 @@ public class NotificationContextDaoImplTest {
 
   @Mock private Query<NotificationContext> notificationContextQuery;
 
-  @InjectMocks private NotificationContextDaoImpl dao;
+  private NotificationContextDaoImpl dao;
 
   private NotificationContext notificationContext;
 
   @Before
   public void setUp() {
+
+    dao = new NotificationContextDaoImpl(sessionFactory);
 
     notificationContext = new NotificationContext();
     notificationContext.setId(UUID.randomUUID());

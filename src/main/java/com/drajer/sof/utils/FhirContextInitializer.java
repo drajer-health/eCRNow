@@ -93,12 +93,19 @@ public class FhirContextInitializer {
   @Value("${connection.request.time.out:30}")
   private Integer connectionReqTimeOut;
 
-  @Autowired FHIRRetryTemplate retryTemplate;
+  FHIRRetryTemplate retryTemplate;
 
-  @Autowired EhrHeaderInterceptorInterface headerInterceptor;
+  EhrHeaderInterceptorInterface headerInterceptor;
 
   public FhirContextInitializer(FHIRRetryTemplate retryTemplate) {
+    this(retryTemplate, null);
+  }
+
+  @Autowired
+  public FhirContextInitializer(
+      FHIRRetryTemplate retryTemplate, EhrHeaderInterceptorInterface headerInterceptor) {
     this.retryTemplate = retryTemplate;
+    this.headerInterceptor = headerInterceptor;
   }
 
   public void setRetryTemplate(final FHIRRetryTemplate retryTemplate) {

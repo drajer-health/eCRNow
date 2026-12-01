@@ -52,10 +52,10 @@ public class HealthcareSettingsDaoImplTest {
   @Before
   public void setUp() throws Exception {
     // Manually inject sessionFactory into AbstractDao using reflection
-    java.lang.reflect.Field sessionFactoryField =
-        com.drajer.ecrapp.dao.AbstractDao.class.getDeclaredField("sessionFactory");
-    sessionFactoryField.setAccessible(true);
-    sessionFactoryField.set(dao, sessionFactory);
+    //    java.lang.reflect.Field sessionFactoryField =
+    //        com.drajer.ecrapp.dao.AbstractDao.class.getDeclaredField("sessionFactory");
+    //    sessionFactoryField.setAccessible(true);
+    //    sessionFactoryField.set(dao, sessionFactory);
 
     when(sessionFactory.getCurrentSession()).thenReturn(session);
     when(session.getEntityManagerFactory()).thenReturn(entityManagerFactory);

@@ -3,7 +3,6 @@ package com.drajer.sof.service.impl;
 import com.drajer.sof.dao.LaunchDetailsDao;
 import com.drajer.sof.model.LaunchDetails;
 import com.drajer.sof.service.LaunchService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,7 +10,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class LaunchServiceImpl implements LaunchService {
 
-  @Autowired LaunchDetailsDao authDetailsDao;
+  private final LaunchDetailsDao authDetailsDao;
+
+  public LaunchServiceImpl(LaunchDetailsDao authDetailsDao) {
+    this.authDetailsDao = authDetailsDao;
+  }
 
   public LaunchDetails saveOrUpdate(LaunchDetails authDetails) {
     authDetailsDao.saveOrUpdate(authDetails);

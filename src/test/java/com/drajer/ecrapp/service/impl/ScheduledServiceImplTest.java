@@ -42,17 +42,21 @@ public class ScheduledServiceImplTest {
     schedulerDao = mock(SchedulerDao.class);
     karExecutionStateService = mock(KarExecutionStateService.class);
     scheduler = mock(Scheduler.class);
-    // ScheduledTaskUtil and ScheduledServiceImpl now use field injection (no-arg constructors).
-    scheduledTaskUtil = new ScheduledTaskUtil();
-    ReflectionTestUtils.setField(scheduledTaskUtil, "schedulerDao", schedulerDao);
+    // ScheduledTaskUtil and ScheduledServiceImpl use constructor injection.
+    //    scheduledTaskUtil = new ScheduledTaskUtil();
+    //    ReflectionTestUtils.setField(scheduledTaskUtil, "schedulerDao", schedulerDao);
+    scheduledTaskUtil = new ScheduledTaskUtil(schedulerDao);
     ReflectionTestUtils.setField(
         scheduledTaskUtil, "scheduledTaskFilePath", "scheduled-tasks.json");
 
-    service = new ScheduledServiceImpl();
-    service.karExecutionStateService = karExecutionStateService;
-    service.schedulerDao = schedulerDao;
-    service.scheduledTaskUtil = scheduledTaskUtil;
-    service.scheduler = scheduler;
+    //    service = new ScheduledServiceImpl();
+    //    service.karExecutionStateService = karExecutionStateService;
+    //    service.schedulerDao = schedulerDao;
+    //    service.scheduledTaskUtil = scheduledTaskUtil;
+    //    service.scheduler = scheduler;
+    service =
+        new ScheduledServiceImpl(
+            karExecutionStateService, schedulerDao, scheduledTaskUtil, scheduler);
   }
 
   @Test

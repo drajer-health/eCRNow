@@ -7,14 +7,17 @@ import com.drajer.sof.model.PublicHealthMessageData;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 @Transactional
 public class PhMessageServiceImpl implements PhMessageService {
 
-  @Autowired PhMessageDao phMessageDao;
+  private final PhMessageDao phMessageDao;
+
+  public PhMessageServiceImpl(PhMessageDao phMessageDao) {
+    this.phMessageDao = phMessageDao;
+  }
 
   public List<PublicHealthMessage> getPhMessageData(
       Map<String, String> searchParams, boolean summaryFlag) {

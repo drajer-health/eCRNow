@@ -50,8 +50,9 @@ public class PasswordAuthorizationServiceImplTest {
     passwordAuthorizationService.jwksLocation = KEYSTORE_FILE;
     passwordAuthorizationService.password = KEY_STORE_PASSWORD;
 
-    AESEncryption aesEncryption = new AESEncryption();
+    AESEncryption aesEncryption = new AESEncryption(environment);
     ReflectionTestUtils.setField(aesEncryption, "secretKey", "2314");
+    startWireMock();
   }
 
   @Test
@@ -140,8 +141,7 @@ public class PasswordAuthorizationServiceImplTest {
   private WireMockServer wireMockServer;
   private Configuration.Defaults previousDefaults;
 
-  /** Separate from setup() so the existing fixture is left exactly as it was. */
-  @Before
+  /** Called from setup(); kept separate so the existing fixture is left exactly as it was. */
   public void startWireMock() {
     wireMockServer = new WireMockServer(WireMockConfiguration.options().dynamicPort());
     wireMockServer.start();

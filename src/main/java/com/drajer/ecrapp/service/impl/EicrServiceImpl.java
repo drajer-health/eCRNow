@@ -31,7 +31,6 @@ import org.hl7.fhir.r4.model.DocumentReference;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -52,29 +51,45 @@ public class EicrServiceImpl implements EicrRRService {
   private static final String ACCESS_TOKEN = "access_token";
   private static final String FHIR_VERSION = "fhirVersion";
 
-  @Autowired EicrDao eicrDao;
+  private final EicrDao eicrDao;
 
-  @Autowired ClientDetailsService clientDetailservice;
+  private final ClientDetailsService clientDetailservice;
 
-  @Autowired LaunchService launchDetailsService;
+  private final LaunchService launchDetailsService;
 
-  @Autowired RefreshTokenScheduler tokenScheduler;
+  private final RefreshTokenScheduler tokenScheduler;
 
-  @Autowired Authorization authorization;
+  private final Authorization authorization;
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
-  @Autowired R4ResourcesData r4ResourcesData;
+  private final R4ResourcesData r4ResourcesData;
 
   RrParser rrParser;
 
-  @Autowired RestTemplate restTemplate;
+  private final RestTemplate restTemplate;
 
   @Value("${ecr.rr.processorphanrr:false}")
   private Boolean processOrphanRr;
 
-  public EicrServiceImpl() {
+  public EicrServiceImpl(
+      EicrDao eicrDao,
+      ClientDetailsService clientDetailservice,
+      LaunchService launchDetailsService,
+      RefreshTokenScheduler tokenScheduler,
+      Authorization authorization,
+      FhirContextInitializer fhirContextInitializer,
+      R4ResourcesData r4ResourcesData,
+      RestTemplate restTemplate) {
     rrParser = new RrParser();
+    this.eicrDao = eicrDao;
+    this.clientDetailservice = clientDetailservice;
+    this.launchDetailsService = launchDetailsService;
+    this.tokenScheduler = tokenScheduler;
+    this.authorization = authorization;
+    this.fhirContextInitializer = fhirContextInitializer;
+    this.r4ResourcesData = r4ResourcesData;
+    this.restTemplate = restTemplate;
   }
 
   public Eicr saveOrUpdate(Eicr eicr) {

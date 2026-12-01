@@ -9,7 +9,6 @@ import java.util.List;
 import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -25,7 +24,11 @@ public class TokenFilter extends OncePerRequestFilter {
 
   private final Logger log = LoggerFactory.getLogger(TokenFilter.class);
 
-  @Autowired private KeyCloakTokenValidationClient cloakTokenValidationClient;
+  private final KeyCloakTokenValidationClient cloakTokenValidationClient;
+
+  public TokenFilter(KeyCloakTokenValidationClient cloakTokenValidationClient) {
+    this.cloakTokenValidationClient = cloakTokenValidationClient;
+  }
 
   @Override
   protected void doFilterInternal(

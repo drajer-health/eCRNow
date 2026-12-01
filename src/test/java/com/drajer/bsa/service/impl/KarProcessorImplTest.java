@@ -78,17 +78,30 @@ public class KarProcessorImplTest {
     loadManager = mock(InfrastructureLoadManagerInterface.class);
     jsonParser = mock(IParser.class);
 
-    karProcessor = new KarProcessorImpl();
-    karProcessor.knowledgeArtifactRepositorySystem = karRepositorySystem;
-    karProcessor.ehrInterface = ehrInterface;
-    karProcessor.serviceUtils = serviceUtils;
-    karProcessor.karExecutionStateService = karExecutionStateService;
-    karProcessor.ncService = ncService;
-    karProcessor.ncDao = ncDao;
-    karProcessor.hsService = hsService;
-    karProcessor.phDao = phDao;
-    karProcessor.loadManager = loadManager;
-    karProcessor.jsonParser = jsonParser;
+    //    karProcessor = new KarProcessorImpl();
+    //    karProcessor.knowledgeArtifactRepositorySystem = karRepositorySystem;
+    //    karProcessor.ehrInterface = ehrInterface;
+    //    karProcessor.serviceUtils = serviceUtils;
+    //    karProcessor.karExecutionStateService = karExecutionStateService;
+    //    karProcessor.ncService = ncService;
+    //    karProcessor.ncDao = ncDao;
+    //    karProcessor.hsService = hsService;
+    //    karProcessor.phDao = phDao;
+    //    karProcessor.loadManager = loadManager;
+    //    karProcessor.jsonParser = jsonParser;
+
+    karProcessor =
+        new KarProcessorImpl(
+            karRepositorySystem,
+            ehrInterface,
+            serviceUtils,
+            karExecutionStateService,
+            ncService,
+            ncDao,
+            hsService,
+            phDao,
+            loadManager,
+            jsonParser);
 
     ReflectionTestUtils.setField(karProcessor, "throttlingEnabled", Boolean.FALSE);
     ReflectionTestUtils.setField(karProcessor, "throttleRecheckInterval", 5);

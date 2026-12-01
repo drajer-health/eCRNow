@@ -8,7 +8,6 @@ import org.hibernate.ObjectDeletedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +27,11 @@ public class ScheduleJobConfiguration {
 
   private final Logger logger = LoggerFactory.getLogger(ScheduleJobConfiguration.class);
 
-  @Autowired KarProcessor karProcessor;
+  private final KarProcessor karProcessor;
+
+  public ScheduleJobConfiguration(KarProcessor karProcessor) {
+    this.karProcessor = karProcessor;
+  }
 
   @Value("${timer.retries:3}")
   private Integer timerRetries;

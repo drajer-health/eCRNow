@@ -44,10 +44,11 @@ public class ScheduledTaskUtilTest {
   public void setUp() {
 
     MockitoAnnotations.initMocks(this);
-    // ScheduledTaskUtil now uses field injection (no-arg constructor only) and its fields are
-    // private, so they are set through reflection.
-    scheduledTaskUtil = new ScheduledTaskUtil();
-    ReflectionTestUtils.setField(scheduledTaskUtil, "schedulerDao", schedulerDao);
+    // ScheduledTaskUtil uses constructor injection; its private @Value field is set through
+    // reflection.
+    //    scheduledTaskUtil = new ScheduledTaskUtil();
+    //    ReflectionTestUtils.setField(scheduledTaskUtil, "schedulerDao", schedulerDao);
+    scheduledTaskUtil = new ScheduledTaskUtil(schedulerDao);
     ReflectionTestUtils.setField(scheduledTaskUtil, "scheduledTaskFilePath", MOCK_FILE_PATH);
   }
 

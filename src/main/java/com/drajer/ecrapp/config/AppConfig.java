@@ -3,7 +3,6 @@ package com.drajer.ecrapp.config;
 import jakarta.annotation.PostConstruct;
 import java.util.HashMap;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
@@ -13,7 +12,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class AppConfig {
 
-  @Autowired Environment environment;
+  private final Environment environment;
+
+  public AppConfig(Environment environment) {
+    this.environment = environment;
+  }
 
   @Value("${longencounter.enableSuspend:false}")
   private boolean enableSuspend;

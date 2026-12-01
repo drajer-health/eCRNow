@@ -17,7 +17,6 @@ import org.hibernate.ObjectDeletedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +27,7 @@ import org.springframework.web.client.RestTemplate;
 public class TaskConfiguration {
   private static final Logger log = LoggerFactory.getLogger(TaskConfiguration.class);
 
-  @Autowired RestTemplate restTemplate;
+  private final RestTemplate restTemplate;
 
   @Value("${timer.retries:10}")
   private Integer timerRetries;
@@ -36,7 +35,12 @@ public class TaskConfiguration {
   @Value("${workflow.endpoint}")
   private String workflowEndpoint;
 
-  @Autowired LaunchDetailsDao launchDetailsDao;
+  private final LaunchDetailsDao launchDetailsDao;
+
+  public TaskConfiguration(RestTemplate restTemplate, LaunchDetailsDao launchDetailsDao) {
+    this.restTemplate = restTemplate;
+    this.launchDetailsDao = launchDetailsDao;
+  }
 
   /** Define a one-time task which have to be manually scheduled. */
   @Bean

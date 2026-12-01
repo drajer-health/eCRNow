@@ -21,15 +21,20 @@ import org.hl7.fhir.r4.model.MedicationStatement;
 import org.hl7.fhir.r4.model.Observation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LoadingQueryR4Bundle {
 
-  @Autowired FhirContextInitializer fhirContextInitializer;
+  private final FhirContextInitializer fhirContextInitializer;
 
-  @Autowired R4ResourcesData r4ResourcesData;
+  private final R4ResourcesData r4ResourcesData;
+
+  public LoadingQueryR4Bundle(
+      FhirContextInitializer fhirContextInitializer, R4ResourcesData r4ResourcesData) {
+    this.fhirContextInitializer = fhirContextInitializer;
+    this.r4ResourcesData = r4ResourcesData;
+  }
 
   private final Logger logger = LoggerFactory.getLogger(LoadingQueryR4Bundle.class);
 
