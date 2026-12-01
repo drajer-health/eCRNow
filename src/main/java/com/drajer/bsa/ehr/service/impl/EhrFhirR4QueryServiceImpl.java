@@ -587,7 +587,7 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
         List<EncounterParticipantComponent> participants = encounter.getParticipant();
 
         for (EncounterParticipantComponent participant : participants) {
-          if (participant.getIndividual() != null) {
+          if (participant.hasIndividual() && participant.getIndividual().hasReference()) {
             Reference practitionerReference = participant.getIndividual();
             String practitionerID = practitionerReference.getReferenceElement().getIdPart();
             if (!practitionerMap.containsKey(practitionerID)
