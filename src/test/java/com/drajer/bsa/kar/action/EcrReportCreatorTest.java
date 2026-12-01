@@ -18,6 +18,7 @@ import com.drajer.eca.model.ActionRepo;
 import com.drajer.eca.model.MatchedTriggerCodes;
 import com.drajer.ecrapp.security.AESEncryption;
 import com.drajer.ecrapp.service.impl.EicrServiceImpl;
+import com.drajer.sof.model.R4FhirData;
 import com.drajer.test.util.TestUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.InputStream;
@@ -96,7 +97,25 @@ public class EcrReportCreatorTest {
             ecrReportCreator.createReport(
                 karProcessingData, ehrQueryService, inputData, "example", PROFILE, bsaAction);
     Assert.assertNotNull(actualReport);
-    assertEquals(exceptedReport.getEntry().size(), actualReport.getEntry().size());
+    // The reporting bundle now also carries the MessageHeader.sender Organization.
+    long entriesWithoutSender =
+        actualReport.getEntry().stream()
+            .filter(e -> !(e.getResource() instanceof Organization))
+            .count();
+    assertEquals(exceptedReport.getEntry().size(), entriesWithoutSender);
+    assertTrue("Reporting bundle should have an identifier", actualReport.hasIdentifier());
+    assertEquals(
+        EcrReportCreator.getReportingBundleProfile(PROFILE),
+        actualReport.getMeta().getProfile().get(0).getValue());
+
+    MessageHeader header = (MessageHeader) actualReport.getEntry().get(0).getResource();
+    if (header.hasSender()) {
+      String senderRef = header.getSender().getReference();
+      assertTrue(
+          "MessageHeader.sender must resolve to an entry in the reporting bundle",
+          actualReport.getEntry().stream()
+              .anyMatch(e -> e.hasFullUrl() && e.getFullUrl().endsWith("/" + senderRef)));
+    }
 
     String actualComposition = getComposition(actualReport);
     String expectedComposition = getComposition(exceptedReport);
@@ -817,6 +836,10 @@ public class EcrReportCreatorTest {
     assertNotNull("Bundle should have ID", reportingBundle.getId());
     assertNotNull("Bundle should have timestamp", reportingBundle.getTimestamp());
     assertNotNull("Bundle should have meta", reportingBundle.getMeta());
+    assertEquals("urn:ietf:rfc:3986", reportingBundle.getIdentifier().getSystem());
+    assertEquals(
+        "urn:uuid:" + reportingBundle.getIdElement().getIdPart(),
+        reportingBundle.getIdentifier().getValue());
   }
 
   private KnowledgeArtifactStatus getKnowledgeArtifactStatus_CDA_R30() {
@@ -1022,5 +1045,105 @@ public class EcrReportCreatorTest {
     assertFalse(noStatus.hasExtension());
     assertFalse(noMatchForType.hasExtension());
     assertFalse(otherCode.hasExtension());
+  }
+
+  @Test
+  public void addReferencedResources_addsSpecimenAndPerformerLoadedFromEhr() {
+    Specimen spec = new Specimen();
+    spec.setId("spec-1");
+    Organization lab = new Organization();
+    lab.setId("lab-1");
+    Observation obs = new Observation();
+    obs.setId("obs-1");
+    obs.setSpecimen(new Reference("Specimen/spec-1"));
+    obs.addPerformer(new Reference("Organization/lab-1"));
+    obs.addPerformer(new Reference("Organization/not-loaded"));
+
+    Bundle loaded = new Bundle();
+    loaded.addEntry().setResource(spec);
+    loaded.addEntry().setResource(lab);
+    R4FhirData data = new R4FhirData();
+    data.setData(loaded);
+
+    Set<Resource> resources = new HashSet<>();
+    resources.add(obs);
+    ecrReportCreator.addReferencedResources(resources, new KarProcessingData(), data);
+
+    assertEquals(3, resources.size());
+    assertTrue(resources.contains(spec));
+    assertTrue(resources.contains(lab));
+  }
+
+  @Test
+  public void hasEffectiveTime_falseForDataAbsentEffective() {
+    Observation withTime = new Observation();
+    withTime.setEffective(new DateTimeType("2026-11-10T14:07:20-06:00"));
+    assertTrue(EcrReportCreator.hasEffectiveTime(withTime));
+
+    Observation dataAbsent = new Observation();
+    DateTimeType absent = new DateTimeType();
+    absent.addExtension(
+        "http://hl7.org/fhir/StructureDefinition/data-absent-reason", new CodeType("unknown"));
+    dataAbsent.setEffective(absent);
+    assertFalse(EcrReportCreator.hasEffectiveTime(dataAbsent));
+
+    assertFalse(EcrReportCreator.hasEffectiveTime(new Observation()));
+  }
+
+  @Test
+  public void addReferencedResources_missingDataDoesNotThrow() {
+    Observation obs = new Observation();
+    obs.setId("obs-2");
+    obs.setSpecimen(new Reference("#contained-spec"));
+    obs.addPerformer(new Reference());
+    obs.addPerformer(new Reference("Organization/"));
+    obs.addPerformer(null);
+
+    Observation noId = new Observation();
+    noId.setSpecimen(new Reference("Specimen/spec-x"));
+
+    Set<Resource> resources = new HashSet<>();
+    resources.add(obs);
+    resources.add(noId);
+
+    ecrReportCreator.addReferencedResources(resources, null, null);
+    ecrReportCreator.addReferencedResources(resources, new KarProcessingData(), new R4FhirData());
+    ecrReportCreator.addReferencedResources(null, null, null);
+
+    assertEquals(2, resources.size());
+  }
+
+  @Test
+  public void createMessageHeader_hasEcrMessageHeaderProfile() {
+    Set<UriType> receivers = new HashSet<>();
+    receivers.add(new UriType("http://test-receiver.com"));
+    karProcessingData.getKar().setReceiverAddresses(receivers);
+
+    Bundle contentBundle = new Bundle();
+    contentBundle.setId("bundle-789");
+
+    MessageHeader mh =
+        ecrReportCreator.createMessageHeader(karProcessingData, false, contentBundle);
+
+    assertEquals(
+        EcrReportCreator.MESSAGE_HEADER_PROFILE, mh.getMeta().getProfile().get(0).getValue());
+  }
+
+  @Test
+  public void getReportingBundleProfile_usesKarProfileUnlessItIsTheDocumentProfile() {
+    String karProfile = "http://example.org/StructureDefinition/custom-reporting-bundle";
+    assertEquals(karProfile, EcrReportCreator.getReportingBundleProfile(karProfile));
+    assertEquals(
+        EcrReportCreator.ECR_REPORTING_BUNDLE_PROFILE,
+        EcrReportCreator.getReportingBundleProfile(EcrReportCreator.ECR_REPORTING_BUNDLE_PROFILE));
+    assertEquals(
+        EcrReportCreator.ECR_REPORTING_BUNDLE_PROFILE,
+        EcrReportCreator.getReportingBundleProfile(EcrReportCreator.EICR_DOCUMENT_BUNDLE));
+    assertEquals(
+        EcrReportCreator.ECR_REPORTING_BUNDLE_PROFILE,
+        EcrReportCreator.getReportingBundleProfile(""));
+    assertEquals(
+        EcrReportCreator.ECR_REPORTING_BUNDLE_PROFILE,
+        EcrReportCreator.getReportingBundleProfile(null));
   }
 }
