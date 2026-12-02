@@ -14,8 +14,10 @@ public class CdaDischargeDispositionTest {
 
   private static final String FHIR_DD =
       "http://terminology.hl7.org/CodeSystem/discharge-disposition";
-  private static final String NUBC = "https://www.nubc.org/CodeSystem/PatDischargeStatus";
-  private static final String NUBC_OLD = "http://www.nubc.org/patient-discharge";
+  // NUBC Patient Discharge Status URL of US Core 6.0.0 / 6.1.0, the one eCRNow maps
+  private static final String NUBC = "http://www.nubc.org/patient-discharge";
+  // URL used by US Core 7.0.0 and later; not mapped
+  private static final String NUBC_US_CORE_7 = "https://www.nubc.org/CodeSystem/PatDischargeStatus";
   private static final String HL7_0112 = "http://terminology.hl7.org/CodeSystem/v2-0112";
 
   private static CodeableConcept fhirThenNubc(String nubcSystem) {
@@ -79,11 +81,27 @@ public class CdaDischargeDispositionTest {
   }
 
   @Test
-  public void nonCanonicalNubcUrl_isNotRecognised() {
-    // Only the terminology.hl7.org canonical NUBC URL is recognised.
-    String xml = xml(fhirThenNubc(NUBC_OLD));
+  public void usCore7NubcUrl_isNotRecognised() {
+    // Only the US Core 6.0.0 / 6.1.0 NUBC URL is mapped; the US Core 7.0.0+ URL is not.
+    String xml = xml(fhirThenNubc(NUBC_US_CORE_7));
     assertTrue(xml, xml.contains("code=\"home\""));
     assertTrue(xml, !xml.contains("2.16.840.1.113883.6.301.5"));
+  }
+
+  @Test
+  public void nubcUrl_resolvesToNubcOidAndName() {
+    assertEquals(
+        "2.16.840.1.113883.6.301.5", CdaGeneratorConstants.getCodeSystemFromUrl(NUBC).getValue0());
+    assertEquals("NUBC", CdaGeneratorConstants.getCodeSystemFromUrl(NUBC).getValue1());
+  }
+
+  @Test
+  public void usCore610NubcOnly_isWrittenAsNubcNotNullFlavor() {
+    CodeableConcept cc = new CodeableConcept();
+    cc.addCoding(new Coding(NUBC, "01", "Discharged to home or self care"));
+    String xml = xml(cc);
+    assertTrue(xml, xml.contains("codeSystem=\"2.16.840.1.113883.6.301.5\""));
+    assertTrue(xml, !xml.contains("nullFlavor"));
   }
 
   @Test

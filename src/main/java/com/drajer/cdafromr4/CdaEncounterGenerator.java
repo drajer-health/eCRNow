@@ -30,9 +30,8 @@ public class CdaEncounterGenerator {
   // from NUBC UB-04 FL17 Patient Status, else from HL7 Discharge Disposition (v2 table 0112).
   static final String NUBC_DISCHARGE_STATUS_OID = "2.16.840.1.113883.6.301.5";
   static final String HL7_DISCHARGE_DISPOSITION_OID = "2.16.840.1.113883.12.112";
-  // Registered FHIR URL of NUBC Patient Discharge Status (terminology.hl7.org)
-  static final String NUBC_DISCHARGE_STATUS_URL =
-      "https://www.nubc.org/CodeSystem/PatDischargeStatus";
+  // FHIR URL of NUBC Patient Discharge Status in US Core 6.0.0 / 6.1.0
+  static final String NUBC_DISCHARGE_STATUS_URL = "http://www.nubc.org/patient-discharge";
   // "Unknown / not available" codings: never written as a code; nullFlavor NI is used instead.
   static final String V3_NULL_FLAVOR_URL = "http://terminology.hl7.org/CodeSystem/v3-NullFlavor";
   static final String DATA_ABSENT_REASON_URL =
