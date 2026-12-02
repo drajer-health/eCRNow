@@ -4,6 +4,11 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import com.drajer.bsa.auth.AuthorizationUtils;
+import com.drajer.bsa.auth.EhrAccessTokenCache;
+import com.drajer.bsa.auth.EhrAccessTokenException;
+import com.drajer.bsa.auth.EhrTokenMetrics;
+import com.drajer.bsa.auth.EhrTokenMetrics.Outcome;
+import com.drajer.bsa.auth.EhrTokenStorageMode;
 import com.drajer.bsa.dao.HealthcareSettingsDao;
 import com.drajer.bsa.ehr.service.EhrQueryService;
 import com.drajer.bsa.kar.model.FhirQueryFilter;
@@ -18,15 +23,7 @@ import java.io.File;
 import java.io.FileFilter;
 import java.io.InputStream;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Properties;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -152,6 +149,15 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
 
   /** The HealthcareSettings Dao to save Healthcare Setting state as needed */
   @Autowired HealthcareSettingsDao hsDao;
+
+  /** Provides the EHR access token for a HealthcareSetting in in-memory mode. */
+  @Autowired EhrAccessTokenCache ehrAccessTokenCache;
+
+  /** ecr.ehr.token.store: in-memory cache or the original database implementation. */
+  @Autowired EhrTokenStorageMode tokenStorage = EhrTokenStorageMode.memory();
+
+  /** Optional token performance metrics (ecr.ehr.token.metrics.enabled). */
+  @Autowired EhrTokenMetrics tokenMetrics = EhrTokenMetrics.disabled();
 
   /** The FHIR Context Initializer necessary to retrieve FHIR resources */
   @Autowired FhirContextInitializer fhirContextInitializer;
@@ -439,32 +445,54 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
 
     String accessToken = null;
 
-    if (kd.hasValidAccessToken()) {
+    if (tokenStorage.isInMemory()) {
 
-      accessToken = kd.getAccessToken();
-      logger.debug(
-          " Reusing Valid Access Token: {}, Expiration Time: {}",
-          StringEscapeUtils.escapeJava(accessToken),
-          kd.getHealthcareSetting().getEhrAccessTokenExpirationTime());
+      // In-memory mode: the token is only ever generated, stored and read through the cache.
+      accessToken = ehrAccessTokenCache.getToken(kd.getHealthcareSetting()).accessToken();
 
     } else {
 
-      retrieveAndUpdateAccessToken(kd);
-      accessToken = kd.getAccessToken();
-      logger.debug(
-          " Generated New Access Token: {}, Expiration Time: {}",
-          StringEscapeUtils.escapeJava(accessToken),
-          kd.getHealthcareSetting().getEhrAccessTokenExpirationTime());
+      // Database mode (the original implementation); the metrics only measure it.
+      EhrTokenMetrics.Sample sample = tokenMetrics.begin();
+      try {
+        if (kd.hasValidAccessToken()) {
+
+          sample.outcome(Outcome.DATABASE_REUSED);
+          accessToken = kd.getAccessToken();
+          logger.debug(
+              " Reusing Valid Access Token: {}, Expiration Time: {}",
+              StringEscapeUtils.escapeJava(accessToken),
+              kd.getHealthcareSetting().getEhrAccessTokenExpirationTime());
+
+        } else {
+
+          long requestStarted = tokenMetrics.now();
+          try {
+            retrieveAndUpdateAccessToken(kd);
+          } catch (RuntimeException e) {
+            sample.outcome(Outcome.DATABASE_REQUEST_FAILED);
+            throw e;
+          } finally {
+            sample.endpoint(tokenMetrics.now() - requestStarted);
+          }
+          sample.outcome(Outcome.DATABASE_REQUESTED);
+          accessToken = kd.getAccessToken();
+          logger.debug(
+              " Generated New Access Token: {}, Expiration Time: {}",
+              StringEscapeUtils.escapeJava(accessToken),
+              kd.getHealthcareSetting().getEhrAccessTokenExpirationTime());
+        }
+      } finally {
+        sample.finish();
+      }
     }
 
-    return fhirContextInitializer.createClient(
-        context,
-        kd.getHealthcareSetting().getFhirServerBaseURL(),
-        accessToken,
-        kd.getNotificationContext().getxRequestId(),
-        kd.getNotificationContext().getEhrLaunchContext());
+    // The same client FhirOperationExecutor uses: built once per job, rebuilt only when the token
+    // changes.
+    return fhirOperationExecutor.clientFor(kd, context, accessToken);
   }
 
+  /** Database mode (the original implementation): new token saved on the HealthcareSetting. */
   private void retrieveAndUpdateAccessToken(KarProcessingData data) {
 
     logger.info(" Retrieving New Access Token since the old one is not valid anymore ");
@@ -559,7 +587,7 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
         List<EncounterParticipantComponent> participants = encounter.getParticipant();
 
         for (EncounterParticipantComponent participant : participants) {
-          if (participant.getIndividual() != null) {
+          if (participant.hasIndividual() && participant.getIndividual().hasReference()) {
             Reference practitionerReference = participant.getIndividual();
             String practitionerID = practitionerReference.getReferenceElement().getIdPart();
             if (!practitionerMap.containsKey(practitionerID)
@@ -925,11 +953,15 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
   }
 
   /**
-   * Authentication failures must not be treated as "resource not found". If the request still gets
-   * a 401 after FhirOperationExecutor refreshed the token and retried once, rethrow it so the job
-   * fails visibly instead of producing an eICR with missing data.
+   * Authentication failures must not be treated as "resource not found". If no EHR access token can
+   * be obtained, or the request still gets a 401 after FhirOperationExecutor refreshed the token
+   * and retried once, rethrow it so the job fails visibly instead of producing an eICR with missing
+   * data.
    */
   private static void rethrowIfUnauthorized(Exception e) {
+    if (e instanceof EhrAccessTokenException) {
+      throw (EhrAccessTokenException) e;
+    }
     if (e instanceof RuntimeException && FhirOperationExecutor.isUnauthorized(e)) {
       throw (RuntimeException) e;
     }

@@ -7,6 +7,7 @@ import com.drajer.bsa.model.BsaTypes.ActionType;
 import com.drajer.bsa.model.BsaTypes.MessageType;
 import com.drajer.bsa.model.BsaTypes.OutputContentType;
 import com.drajer.bsa.model.BsaTypes.SectionTypeEnum;
+import com.drajer.bsa.model.HealthcareSetting;
 import com.drajer.bsa.model.KarProcessingData;
 import com.drajer.bsa.utils.BsaServiceUtils;
 import com.drajer.bsa.utils.R3ToR2DataConverterUtils;
@@ -21,8 +22,10 @@ import com.drajer.sof.model.R4FhirData;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -75,12 +78,17 @@ public class EcrReportCreator extends ReportCreator {
       "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-document-bundle";
   public static final String EICR_DOC_CONTENT_TYPE = "application/xml;charset=utf-8";
   public static final String BUNDLE_REL_URL = "Bundle/";
+  // eCR Reporting Bundle profile (eCR IG 2.1.2): the outer message bundle carrying the eICR.
+  public static final String ECR_REPORTING_BUNDLE_PROFILE =
+      "http://hl7.org/fhir/us/ecr/StructureDefinition/us-ph-reporting-bundle";
   public static final String EICR_COMPOSITION_PROFILE_URL =
       "http://hl7.org/fhir/us/ecr/StructureDefinition/eicr-composition";
   public static final String MESSAGE_PROCESSING_CATEGORY_EXT_URL =
       "http://hl7.org/fhir/us/ecr/StructureDefinition/us-ph-message-processing-category-extension";
   public static final String MESSAGE_PROCESSING_CATEGORY_CODE = "notification";
-  public static final String MESSAGE_HEADER_PROFILE = "";
+  // eCR MessageHeader profile (eCR IG 2.1.2)
+  public static final String MESSAGE_HEADER_PROFILE =
+      "http://hl7.org/fhir/us/ecr/StructureDefinition/ecr-messageheader";
   public static final String MESSAGE_TYPE_URL =
       "http://hl7.org/fhir/us/ecr/CodeSystem/us-ph-message-types-codesystem";
   public static final String NAMED_EVENT_URL =
@@ -112,7 +120,7 @@ public class EcrReportCreator extends ReportCreator {
     if (kd.getKarStatus().getOutputFormat() == OutputContentType.FHIR) {
 
       logger.info(" Creating a FHIR Eicr Report ");
-      reportingBundle = createReportingBundle(profile);
+      reportingBundle = createReportingBundle(getReportingBundleProfile(profile));
       Bundle contentBundle =
           getFhirReport(kd, ehrService, dataRequirementId, EICR_DOCUMENT_BUNDLE, act);
       MessageHeader mh = createMessageHeader(kd, false, contentBundle);
@@ -137,6 +145,22 @@ public class EcrReportCreator extends ReportCreator {
 
       reportingBundle.addEntry(messageComponent);
       reportingBundle.addEntry(contentBundleEntry);
+
+      // MessageHeader.sender references this Organization; include it so the reference resolves.
+      Organization sender = ReportCreationUtilities.getOrganization(kd);
+      if (sender != null
+          && StringUtils.isNotBlank(sender.getIdElement().getIdPart())
+          && kd.getNotificationContext() != null) {
+        BundleEntryComponent senderEntry = new BundleEntryComponent();
+        senderEntry.setResource(sender);
+        senderEntry.setFullUrl(
+            StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/")
+                + "/"
+                + sender.getResourceType().toString()
+                + "/"
+                + sender.getIdElement().getIdPart());
+        reportingBundle.addEntry(senderEntry);
+      }
     } else if (kd.getKarStatus().getOutputFormat() == OutputContentType.CDA_R11) {
 
       logger.info(" Creating a CDA R11 Eicr Report ");
@@ -227,14 +251,7 @@ public class EcrReportCreator extends ReportCreator {
     }
     header.setEvent(c);
 
-    Set<UriType> dests = kd.getKar().getReceiverAddresses();
-    List<MessageDestinationComponent> mdcs = new ArrayList<>();
-    for (UriType i : dests) {
-      MessageDestinationComponent mdc = new MessageDestinationComponent();
-      mdc.setEndpoint(i.asStringValue());
-      mdcs.add(mdc);
-    }
-    header.setDestination(mdcs);
+    header.setDestination(getMessageDestinations(kd));
 
     MessageSourceComponent msgComp = new MessageSourceComponent();
     msgComp.setEndpoint(kd.getHealthcareSetting().getFhirServerBaseURL());
@@ -252,10 +269,10 @@ public class EcrReportCreator extends ReportCreator {
     header.setReason(codeCpt);
 
     Organization org = ReportCreationUtilities.getOrganization(kd);
-    if (org != null) {
-      Reference orgRef = new Reference();
-      orgRef.setResource(org);
-      header.setSender(orgRef);
+    if (org != null && StringUtils.isNotBlank(org.getIdElement().getIdPart())) {
+      // Relative reference, resolved against the Organization entry in the reporting bundle.
+      header.setSender(
+          new Reference(org.getResourceType().toString() + "/" + org.getIdElement().getIdPart()));
     }
 
     Reference ref = new Reference();
@@ -267,12 +284,80 @@ public class EcrReportCreator extends ReportCreator {
     return header;
   }
 
+  /**
+   * The profile for the outer FHIR reporting bundle (type message). The profile comes from the KAR
+   * and is used as given, except when it is blank or is the eICR document bundle profile: that
+   * profile describes the inner eICR document and can never apply to a message bundle, so the eCR
+   * reporting bundle profile is used instead.
+   */
+  static String getReportingBundleProfile(String profile) {
+    if (StringUtils.isBlank(profile) || EICR_DOCUMENT_BUNDLE.equals(profile.trim())) {
+      return ECR_REPORTING_BUNDLE_PROFILE;
+    }
+    return profile;
+  }
+
+  /**
+   * MessageHeader.destination (1..* in ecr-messageheader). The first configured endpoint is used,
+   * in this order: Direct recipient address (as mailto:), PHA URL, trusted third party, REST API
+   * URL, XDR recipient address, then the KAR receiver addresses. Nothing is invented: with none
+   * configured the list is empty and a warning is logged.
+   */
+  List<MessageDestinationComponent> getMessageDestinations(KarProcessingData kd) {
+
+    List<MessageDestinationComponent> destinations = new ArrayList<>();
+    HealthcareSetting hs = kd.getHealthcareSetting();
+
+    if (hs != null) {
+      String endpoint = null;
+      if (StringUtils.isNotBlank(hs.getDirectRecipientAddress())) {
+        String email = hs.getDirectRecipientAddress().trim();
+        endpoint = email.startsWith("mailto:") ? email : "mailto:" + email;
+      } else if (StringUtils.isNotBlank(hs.getPhaUrl())) {
+        endpoint = hs.getPhaUrl().trim();
+      } else if (StringUtils.isNotBlank(hs.getTrustedThirdParty())) {
+        endpoint = hs.getTrustedThirdParty().trim();
+      } else if (StringUtils.isNotBlank(hs.getRestApiUrl())) {
+        endpoint = hs.getRestApiUrl().trim();
+      }
+
+      if (endpoint != null) {
+        destinations.add(new MessageDestinationComponent().setEndpoint(endpoint));
+        return destinations;
+      }
+    }
+
+    // Fallback: KAR receiver addresses (previous behaviour)
+    if (kd.getKar() != null && kd.getKar().getReceiverAddresses() != null) {
+      for (UriType uri : kd.getKar().getReceiverAddresses()) {
+        if (uri != null && StringUtils.isNotBlank(uri.asStringValue())) {
+          destinations.add(new MessageDestinationComponent().setEndpoint(uri.asStringValue()));
+        }
+      }
+    }
+
+    if (destinations.isEmpty()) {
+      logger.warn(
+          " MessageHeader.destination: no Direct, PHA, trusted third party, REST, XDR "
+              + "or KAR receiver address is configured");
+    }
+    return destinations;
+  }
+
   public Bundle createReportingBundle(String profile) {
 
     Bundle returnBundle = new Bundle();
     returnBundle.setId(UUID.randomUUID().toString());
     returnBundle.setType(BundleType.MESSAGE);
     returnBundle.setMeta(ActionUtils.getMeta(DEFAULT_VERSION, profile));
+
+    // Bundle.identifier: a globally unique id for the bundle (system urn:ietf:rfc:3986 with a
+    // urn:uuid value), as for the eICR document bundle.
+    Identifier bundleId = new Identifier();
+    bundleId.setSystem(FhirGeneratorConstants.DOC_ID_SYSTEM);
+    bundleId.setValue("urn:uuid:" + returnBundle.getIdElement().getIdPart());
+    returnBundle.setIdentifier(bundleId);
+
     returnBundle.setTimestamp(Date.from(Instant.now()));
     return returnBundle;
   }
@@ -460,6 +545,10 @@ public class EcrReportCreator extends ReportCreator {
     Set<Resource> resourcesTobeAdded = new HashSet<>();
     Composition comp = createComposition(kd, resourcesTobeAdded, data);
 
+    // Resources referenced by the entries (Specimen, performer Organization/Practitioner, ...)
+    // must be in the document bundle too, or their references cannot be resolved.
+    addReferencedResources(resourcesTobeAdded, kd, data != null ? data.getValue0() : null);
+
     String baseUrl = StringUtils.stripEnd(kd.getNotificationContext().getFhirServerBaseUrl(), "/");
 
     // Composition entry must be the FIRST entry in a document bundle
@@ -489,6 +578,209 @@ public class EcrReportCreator extends ReportCreator {
     }
 
     return returnBundle;
+  }
+
+  /**
+   * Adds to {@code resources} the resources their entries reference (Specimen, performers,
+   * DiagnosticReport results, Encounter participants / locations / service provider, Location
+   * managing organization, Medication of medication resources), so that those references resolve
+   * inside the document bundle. The added resources are checked the same way.
+   *
+   * <ul>
+   *   <li>A resource already in {@code resources} (same type and id) is never added again.
+   *   <li>The referenced resource is taken from what eCRNow already loaded for this job: first
+   *       {@code kd} (the data loaded from the EHR), then {@code data} (the R4 data built for CDA
+   *       generation). No EHR call is made here.
+   *   <li>A reference whose resource was not loaded, a contained reference ({@code #id}) and a
+   *       reference without type or id are left as they are.
+   * </ul>
+   */
+  void addReferencedResources(Set<Resource> resources, KarProcessingData kd, R4FhirData data) {
+
+    if (resources == null || resources.isEmpty()) {
+      return;
+    }
+
+    try {
+      Map<String, Resource> loadedResources = indexLoadedResources(kd, data);
+      if (!loadedResources.isEmpty()) {
+        addMissingReferencedResources(resources, loadedResources);
+      }
+    } catch (RuntimeException e) {
+      // Adding referenced resources is best effort: the eICR is still created without them.
+      logger.warn(" Unable to add referenced resources to the eICR bundle: {}", e.getMessage());
+      logger.debug(" Referenced resources error", e);
+    }
+  }
+
+  private void addMissingReferencedResources(
+      Set<Resource> bundleResources, Map<String, Resource> loadedResources) {
+
+    // "Type/id" of every resource already going into the bundle.
+    Set<String> addedIds = new HashSet<>();
+    List<Resource> resourcesToCheck = new ArrayList<>();
+    for (Resource resource : bundleResources) {
+      String typeAndId = getTypeAndId(resource);
+      if (typeAndId != null) {
+        addedIds.add(typeAndId);
+        resourcesToCheck.add(resource);
+      }
+    }
+
+    // Check every resource's references. A resource added here is checked too, because it can
+    // reference another one (for example Location -> managing Organization).
+    for (int i = 0; i < resourcesToCheck.size(); i++) {
+      Resource resource = resourcesToCheck.get(i);
+
+      for (Reference reference : getReferencesToInclude(resource)) {
+        String referencedTypeAndId = getReferencedTypeAndId(reference);
+        if (referencedTypeAndId == null || addedIds.contains(referencedTypeAndId)) {
+          continue; // contained or incomplete reference, or already in the bundle
+        }
+
+        Resource referenced = loadedResources.get(referencedTypeAndId);
+        if (referenced == null) {
+          logger.debug(" {} was not loaded; reference left as is", referencedTypeAndId);
+          continue;
+        }
+
+        addedIds.add(referencedTypeAndId);
+        bundleResources.add(referenced);
+        resourcesToCheck.add(referenced);
+      }
+    }
+  }
+
+  /** The references of a resource whose targets belong in the document bundle. */
+  private List<Reference> getReferencesToInclude(Resource r) {
+
+    List<Reference> refs = new ArrayList<>();
+    try {
+      addReferencesToInclude(r, refs);
+    } catch (RuntimeException e) {
+      logger.debug(" Unable to read references of {}: {}", getTypeAndId(r), e.getMessage());
+    }
+    refs.removeIf(java.util.Objects::isNull);
+    return refs;
+  }
+
+  private static void addReferencesToInclude(Resource r, List<Reference> refs) {
+
+    if (r instanceof Observation obs) {
+      if (obs.hasSpecimen()) {
+        refs.add(obs.getSpecimen());
+      }
+      refs.addAll(obs.getPerformer());
+      refs.addAll(obs.getHasMember());
+
+    } else if (r instanceof DiagnosticReport dr) {
+      refs.addAll(dr.getSpecimen());
+      refs.addAll(dr.getPerformer());
+      refs.addAll(dr.getResultsInterpreter());
+      refs.addAll(dr.getResult());
+
+    } else if (r instanceof Encounter enc) {
+      if (enc.hasServiceProvider()) {
+        refs.add(enc.getServiceProvider());
+      }
+      for (Encounter.EncounterParticipantComponent p : enc.getParticipant()) {
+        if (p.hasIndividual()) {
+          refs.add(p.getIndividual());
+        }
+      }
+      for (Encounter.EncounterLocationComponent l : enc.getLocation()) {
+        if (l.hasLocation()) {
+          refs.add(l.getLocation());
+        }
+      }
+
+    } else if (r instanceof Location loc) {
+      if (loc.hasManagingOrganization()) {
+        refs.add(loc.getManagingOrganization());
+      }
+
+    } else if (r instanceof MedicationAdministration ma) {
+      if (ma.hasMedicationReference()) {
+        refs.add(ma.getMedicationReference());
+      }
+
+    } else if (r instanceof MedicationRequest mr) {
+      if (mr.hasMedicationReference()) {
+        refs.add(mr.getMedicationReference());
+      }
+
+    } else if (r instanceof MedicationStatement ms) {
+      if (ms.hasMedicationReference()) {
+        refs.add(ms.getMedicationReference());
+      }
+
+    } else if (r instanceof MedicationDispense md) {
+      if (md.hasMedicationReference()) {
+        refs.add(md.getMedicationReference());
+      }
+    }
+  }
+
+  /**
+   * Everything eCRNow loaded for this job, by "Type/id": {@code kd} first, then {@code data} for
+   * resources that are only there.
+   */
+  private static Map<String, Resource> indexLoadedResources(KarProcessingData kd, R4FhirData data) {
+
+    Map<String, Resource> index = new HashMap<>();
+
+    if (kd != null && kd.getFhirInputDataByType() != null) {
+      for (Set<Resource> byType : kd.getFhirInputDataByType().values()) {
+        if (byType != null) {
+          for (Resource r : byType) {
+            String key = getTypeAndId(r);
+            if (key != null) {
+              index.putIfAbsent(key, r);
+            }
+          }
+        }
+      }
+    }
+
+    if (data != null && data.getData() != null) {
+      for (BundleEntryComponent e : data.getData().getEntry()) {
+        String key = e != null ? getTypeAndId(e.getResource()) : null;
+        if (key != null) {
+          index.putIfAbsent(key, e.getResource());
+        }
+      }
+    }
+    return index;
+  }
+
+  /** "Type/id" of a resource, or null when it has no id. */
+  private static String getTypeAndId(Resource r) {
+    try {
+      if (r == null || r.getIdElement() == null) {
+        return null;
+      }
+      String id = r.getIdElement().getIdPart();
+      return StringUtils.isBlank(id) ? null : r.fhirType() + "/" + id;
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /** "Type/id" a reference points to, or null for contained or incomplete references. */
+  private static String getReferencedTypeAndId(Reference ref) {
+    try {
+      if (ref == null || !ref.hasReference() || ref.getReference().startsWith("#")) {
+        return null;
+      }
+      String type = ref.getReferenceElement().getResourceType();
+      String id = ref.getReferenceElement().getIdPart();
+      if (StringUtils.isBlank(type) || StringUtils.isBlank(id)) {
+        return null;
+      }
+      return type + "/" + id;
+    } catch (RuntimeException e) {
+      return null; // malformed reference
+    }
   }
 
   // ==========================================================================
@@ -670,12 +962,17 @@ public class EcrReportCreator extends ReportCreator {
     if (sc != null) scs.add(sc);
     comp.setSection(scs);
 
+    // section.text is 1..1: add the "No Information" narrative only to a section that has neither
+    // entries nor a narrative yet, so narratives already built (Reason for Visit, Chief Complaint,
+    // ...) are kept.
     for (SectionComponent scomp : scs) {
-      boolean hasText = scomp.getText() != null && scomp.getText().getDiv() != null;
-      boolean hasEntries = scomp.getEntry() != null && !scomp.getEntry().isEmpty();
-      boolean hasSections = scomp.getSection() != null && !scomp.getSection().isEmpty();
+      if (scomp == null) {
+        continue;
+      }
+      boolean hasText = scomp.hasText() && scomp.getText().hasDiv();
+      boolean hasEntries = scomp.hasEntry();
 
-      if (!hasEntries) {
+      if (!hasEntries && !hasText) {
         addEmptyNarrative(scomp);
       }
     }
@@ -1033,7 +1330,12 @@ public class EcrReportCreator extends ReportCreator {
     }
 
     if (ReportGenerationUtils.isPregnancySection(sc)) {
-      res = ReportGenerationUtils.filterPregnancyObservations(resourcesByType);
+      // Only observations that can conform to the eCR pregnancy profiles: an effective time and a
+      // value are required. If none remain the Pregnancy section is left out.
+      res =
+          ReportGenerationUtils.filterPregnancyObservations(resourcesByType).stream()
+              .filter(r -> hasEffectiveTime((Observation) r) && ((Observation) r).hasValue())
+              .collect(Collectors.toSet());
     } else if (resourcesByType != null
         && rt == ResourceType.Observation
         && Boolean.TRUE.equals(isResultsSection(sc))) {
@@ -1094,6 +1396,24 @@ public class EcrReportCreator extends ReportCreator {
         populateTextNarrative(sc, kd, textResources);
       }
     }
+  }
+
+  /** True when the effective time carries a value (not only a data-absent-reason extension). */
+  static boolean hasEffectiveTime(Observation obs) {
+    if (!obs.hasEffective()) {
+      return false;
+    }
+    Type eff = obs.getEffective();
+    if (eff instanceof DateTimeType dt) {
+      return dt.hasValue();
+    }
+    if (eff instanceof Period p) {
+      return p.hasStart() || p.hasEnd();
+    }
+    if (eff instanceof InstantType it) {
+      return it.hasValue();
+    }
+    return true;
   }
 
   private Set<Resource> filterDiagnosticReports(Set<Resource> resourcesByType, boolean resultFlag) {

@@ -169,8 +169,8 @@ public class CdaImmunizationGenerator {
 
         if (imm.hasDoseQuantity()) {
           sb.append(
-              CdaFhirUtilities.getQuantityXml(
-                  imm.getDoseQuantity(), CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME, false));
+              CdaFhirUtilities.getDoseQuantityXml(
+                  imm.getDoseQuantity(), CdaGeneratorConstants.DOSE_QUANTITY_EL_NAME));
         }
 
         // add the consumable presentation.

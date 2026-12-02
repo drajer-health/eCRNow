@@ -5,10 +5,16 @@ import ca.uhn.fhir.context.FhirVersionEnum;
 import ca.uhn.fhir.rest.api.MethodOutcome;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.server.exceptions.UnclassifiedServerFailureException;
+import com.drajer.bsa.auth.EhrAccessTokenCache;
+import com.drajer.bsa.auth.EhrAccessTokenException;
+import com.drajer.bsa.auth.EhrTokenMetrics;
+import com.drajer.bsa.auth.EhrTokenMetrics.Outcome;
+import com.drajer.bsa.auth.EhrTokenStorageMode;
 import com.drajer.bsa.dao.HealthcareSettingsDao;
 import com.drajer.bsa.dao.NotificationContextDao;
 import com.drajer.bsa.dao.PublicHealthMessagesDao;
 import com.drajer.bsa.ehr.service.EhrQueryService;
+import com.drajer.bsa.ehr.service.impl.FhirOperationExecutor;
 import com.drajer.bsa.model.HealthcareSetting;
 import com.drajer.bsa.model.NotificationContext;
 import com.drajer.bsa.model.PublicHealthMessage;
@@ -65,6 +71,14 @@ public class RrReceiverImpl implements RrReceiver {
   @Autowired FhirContextInitializer fhirContextInitializer;
 
   @Autowired NotificationContextDao ncDao;
+
+  @Autowired EhrAccessTokenCache ehrAccessTokenCache;
+
+  /** ecr.ehr.token.store: in-memory cache or the original database implementation. */
+  @Autowired EhrTokenStorageMode tokenStorage = EhrTokenStorageMode.memory();
+
+  /** Optional token performance metrics (ecr.ehr.token.metrics.enabled). */
+  @Autowired EhrTokenMetrics tokenMetrics = EhrTokenMetrics.disabled();
 
   /**
    * The method is used to handle a failure MDN that is received from the Direct channel.
@@ -205,8 +219,28 @@ public class RrReceiverImpl implements RrReceiver {
               EicrTypes.RrProcessingStatus.HEALTHCARE_SETTING_NOT_FOUND_FOR_RR.toString());
         }
 
+        //        // Save the state, no matter what so that they can be reprocessed.
+        //        phDao.saveOrUpdate(phm);
+
         // Save the state, no matter what so that they can be reprocessed.
-        phDao.saveOrUpdate(phm);
+        try {
+          phDao.saveOrUpdate(phm);
+          logger.info(
+              "RR final persisted status={} x-request-id={} rrDocId={} eicrDocId={}",
+              phm.getResponseProcessingStatus(),
+              phm.getxRequestId(),
+              rrDocId.getRootValue(),
+              eicrDocId.getRootValue());
+        } catch (Exception e) {
+          logger.error(
+              "RR final save failed: x-request-id={} status={} rrDocId={} eicrDocId={}",
+              phm.getxRequestId(),
+              phm.getResponseProcessingStatus(),
+              rrDocId.getRootValue(),
+              eicrDocId.getRootValue(),
+              e);
+          throw e; // keep original behaviour
+        }
 
       } else {
         String errorMsg =
@@ -271,8 +305,85 @@ public class RrReceiverImpl implements RrReceiver {
           "PublicHealthMessage and HealthcareSetting are required to post the RR to the EHR");
     }
 
+    if (tokenStorage.isDatabase()) {
+      postDocRefToEhrWithDatabaseTokenHandling(docRef, phm, hs, rrModel);
+      return;
+    }
+
+    // In-memory mode: the EHR access token comes from the cache (refreshed as needed).
+    EhrTokenStorageMode.keepTokenChangesOutOfDatabase(hsDao, hs);
+    String accessToken;
+    try {
+      accessToken = ehrAccessTokenCache.getToken(hs).accessToken();
+    } catch (EhrAccessTokenException e) {
+      throw unauthorized(e);
+    }
+
+    String ehrContext = null;
+    if (phm.getNotificationId() != null) {
+      NotificationContext nc =
+          ncDao.getNotificationContextById(UUID.fromString(phm.getNotificationId()));
+      if (nc != null) ehrContext = nc.getEhrLaunchContext();
+    }
+
+    String fhirVersion = FhirVersionEnum.R4.toString();
+
+    // Initialize the FHIR Context based on FHIR Version
+    FhirContext context = fhirContextInitializer.getFhirContext(fhirVersion);
+
+    // Initialize the Client
+    IGenericClient client =
+        fhirContextInitializer.createClient(
+            context, hs.getFhirServerBaseURL(), accessToken, phm.getxRequestId(), ehrContext);
+
+    MethodOutcome outcome;
+    try {
+      outcome = fhirContextInitializer.submitResourceRethrowingUnauthorized(client, docRef);
+    } catch (RuntimeException e) {
+      if (!FhirOperationExecutor.isUnauthorized(e)) {
+        throw e;
+      }
+      // The EHR rejected the cached token (for example, it was revoked). Retry once with a new one.
+      logger.warn(
+          "EHR returned HTTP 401 for the RR DocumentReference; retrying once with a new access"
+              + " token");
+      try {
+        accessToken = ehrAccessTokenCache.refreshAfterUnauthorized(hs, accessToken).accessToken();
+      } catch (EhrAccessTokenException tokenFailure) {
+        throw unauthorized(tokenFailure);
+      }
+      client =
+          fhirContextInitializer.createClient(
+              context, hs.getFhirServerBaseURL(), accessToken, phm.getxRequestId(), ehrContext);
+      outcome = fhirContextInitializer.submitResource(client, docRef);
+    }
+
+    if (outcome != null && outcome.getCreated()) {
+      logger.info(
+          "Successfully posted RR: {} for EICR: {} version: {} to EHR with DocRefId: {}",
+          rrModel.getRrDocId(),
+          phm.getSubmittedDataId(),
+          phm.getSubmittedVersionNumber(),
+          outcome.getId().getIdPart());
+
+      // Update the EHR Doc Ref Id in the eICR table if it was submitted successfully.
+      phm.setResponseEhrDocRefId(outcome.getId().getIdPart());
+
+    } else {
+      String errorMsg =
+          "Unable to post RR response to FHIR server: "
+              + StringEscapeUtils.escapeJava(hs.getFhirServerBaseURL());
+      logger.error(errorMsg);
+      throw new UnclassifiedServerFailureException(500, errorMsg);
+    }
+  }
+
+  /** Database mode: the original implementation, a new token from the EHR for every RR. */
+  private void postDocRefToEhrWithDatabaseTokenHandling(
+      DocumentReference docRef, PublicHealthMessage phm, HealthcareSetting hs, CdaRrModel rrModel) {
+
     // Get the AccessToken using the HealthcareSetting
-    JSONObject tokenResponse = ehrService.getAuthorizationToken(hs);
+    JSONObject tokenResponse = requestDatabaseModeToken(hs);
     String ehrContext = null;
     if (phm.getNotificationId() != null) {
       NotificationContext nc =
@@ -321,6 +432,43 @@ public class RrReceiverImpl implements RrReceiver {
     }
   }
 
+  /** ehrService.getAuthorizationToken(hs), measured when token metrics are enabled. */
+  private JSONObject requestDatabaseModeToken(HealthcareSetting hs) {
+    EhrTokenMetrics.Sample sample = tokenMetrics.begin();
+    long requestStarted = tokenMetrics.now();
+    JSONObject tokenResponse = null;
+    try {
+      tokenResponse = ehrService.getAuthorizationToken(hs);
+      return tokenResponse;
+    } finally {
+      sample.endpoint(tokenMetrics.now() - requestStarted);
+      sample.outcome(
+          tokenResponse != null ? Outcome.DATABASE_RR_REQUESTED : Outcome.DATABASE_REQUEST_FAILED);
+      sample.finish();
+    }
+  }
+
+  private static ResponseStatusException unauthorized(EhrAccessTokenException cause) {
+    return new ResponseStatusException(
+        HttpStatus.UNAUTHORIZED, "Error in getting Authorization token", cause);
+  }
+
+  /**
+   * Some EHRs return the default provider id with the token response. Obtaining the token (from the
+   * cache when possible) puts that provider id on {@code hs} before the DocumentReference is built.
+   * A token failure is not raised here: posting the DocumentReference reports it.
+   */
+  private void resolveEhrProviderId(HealthcareSetting hs) {
+    EhrTokenStorageMode.keepTokenChangesOutOfDatabase(hsDao, hs);
+    try {
+      ehrAccessTokenCache.getToken(hs);
+    } catch (EhrAccessTokenException e) {
+      logger.warn(
+          "Could not obtain the EHR access token before building the DocumentReference: {}",
+          e.getMessage());
+    }
+  }
+
   public DocumentReference constructDocumentReference(
       PublicHealthMessage phm, CdaRrModel rrModel, HealthcareSetting hs, String rrXml) {
 
@@ -330,6 +478,10 @@ public class RrReceiverImpl implements RrReceiver {
                 .equals(EicrTypes.ReportabilityType.RRVS1.toString())
             || phm.getResponseProcessingInstruction()
                 .equals(EicrTypes.ReportabilityType.RRVS2.toString()))) {
+
+      if (tokenStorage.isInMemory()) {
+        resolveEhrProviderId(hs);
+      }
 
       return ehrService.constructR4DocumentReference(
           rrXml,

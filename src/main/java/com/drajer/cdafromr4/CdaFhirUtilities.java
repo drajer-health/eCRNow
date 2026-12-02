@@ -1642,6 +1642,104 @@ public class CdaFhirUtilities {
     return sb.toString();
   }
 
+  /**
+   * Builds a medication / immunization doseQuantity (issue #1167). Used only for doseQuantity;
+   * observation values keep using {@link #getQuantityXml(Quantity, String, Boolean)}.
+   *
+   * <p>C-CDA Medication Activity (V2) / Immunization Activity (V3): doseQuantity/@unit SHALL be
+   * selected from UnitsOfMeasureCaseSensitive 2.16.840.1.113883.1.11.12839 (CONF:1098-7526,
+   * CONF:1198-8842), and a pre-coordinated unit dose (e.g. "metoprolol 25mg tablet") is a unitless
+   * number of products (CONF:1098-16878). See {@link #getValidCdaDoseUnit(Quantity)} for the
+   * checks; when no valid unit is found the dose is written without @unit.
+   */
+  public static String getDoseQuantityXml(Quantity dt, String elName) {
+
+    if (dt == null || !dt.hasValue() || dt.getValue() == null) {
+      return CdaGeneratorUtils.getXmlForNfQuantity(elName, CdaGeneratorConstants.NF_NI, false);
+    }
+
+    String value = dt.getValue().toString();
+    String unit = getValidCdaDoseUnit(dt);
+
+    if (unit != null) {
+      return CdaGeneratorUtils.getXmlForQuantityWithUnits(elName, value, unit);
+    }
+    return CdaGeneratorUtils.getXmlForQuantity(elName, value);
+  }
+
+  /**
+   * Validates the FHIR dose unit and returns the UnitsOfMeasureCaseSensitive code for @unit, or
+   * null when the dose must be written without a unit.
+   *
+   * <p>Coded unit (Quantity.code present) - the code is authoritative, free text is not used:
+   *
+   * <ol>
+   *   <li>system is missing or is not UCUM (e.g. v3-orderableDrugForm TAB) - no unit;
+   *   <li>system is UCUM but the code is not in the value set (e.g. {tbl}, {Capsule}, [iU]) - no
+   *       unit;
+   *   <li>system is UCUM and the code is in the value set (e.g. mg, mL, [IU]) - the code.
+   * </ol>
+   *
+   * <p>No code (only Quantity.unit free text) - the text is mapped as a fallback:
+   *
+   * <ol>
+   *   <li>the text is itself a value set code (e.g. "mg") - that code;
+   *   <li>the text matches a value set display (e.g. "milligram") - that display's code;
+   *   <li>otherwise (e.g. "tablet") - no unit.
+   * </ol>
+   */
+  static String getValidCdaDoseUnit(Quantity dt) {
+
+    if (dt.hasCode()) {
+      String code = dt.getCode().trim();
+
+      if (!UCUM_SYSTEM_URL.equals(dt.getSystem())) {
+        logDoseUnitOmitted(dt, "system is not UCUM (" + UCUM_SYSTEM_URL + ")");
+        return null;
+      }
+      if (!isInUcumCaseSensitiveValueSet(code)) {
+        logDoseUnitOmitted(dt, "UCUM code is not in the value set");
+        return null;
+      }
+      return code;
+    }
+
+    if (dt.hasUnit()) {
+      String text = dt.getUnit().trim();
+
+      if (isInUcumCaseSensitiveValueSet(text)) {
+        return text;
+      }
+      String mapped = CdaGeneratorConstants.getUcumCodeForDisplay(text);
+      if (mapped != null) {
+        return mapped;
+      }
+      logDoseUnitOmitted(dt, "unit text does not match a value set code or display");
+    }
+
+    return null;
+  }
+
+  private static void logDoseUnitOmitted(Quantity dt, String reason) {
+    logger.warn(
+        "doseQuantity/@unit omitted ({}): code '{}', system '{}', unit '{}'; value set "
+            + "UnitsOfMeasureCaseSensitive {}; writing a unitless quantity (CONF:1098-16878)",
+        reason,
+        dt.getCode(),
+        dt.getSystem(),
+        dt.getUnit(),
+        CdaGeneratorConstants.UnitsOfMeasureCaseSensitiveValueset);
+  }
+
+  private static boolean isInUcumCaseSensitiveValueSet(String code) {
+    return StringUtils.isNotBlank(code)
+        && Boolean.TRUE.equals(
+            CdaGeneratorConstants.isCodePresentInValueSet(
+                CdaGeneratorConstants.UnitsOfMeasureCaseSensitiveValueset, code));
+  }
+
+  private static final String UCUM_SYSTEM_URL = "http://unitsofmeasure.org";
+
   public static String getBirthSexXml(String birthSex) {
 
     String s = "";

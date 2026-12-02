@@ -171,10 +171,12 @@ public class CdaResultGenerator {
               obsWithComponents.getEffective(),
               obs.getInterpretation(),
               rowNum,
+              i,
               obsWithComponents.getPerformer(),
               data,
               version,
-              obsWithComponents.getReferenceRange()));
+              obsWithComponents.getReferenceRange(),
+              null));
 
       i++;
     }
@@ -401,6 +403,7 @@ public class CdaResultGenerator {
               obs.getEffective(),
               obs.getInterpretation(),
               rowNum,
+              i,
               obs.getPerformer(),
               data,
               version,
@@ -410,8 +413,12 @@ public class CdaResultGenerator {
       i++;
     }
 
-    if (report.hasSpecimen()) {
-      lrEntry.append(getSpecimenXml(report.getSpecimen(), data, details));
+    // eICR R3.1.1 allows at most one Specimen Collection Procedure per result organizer
+    // (CONF:4527-450, 0..1). Use the report's specimen, else the first result Observation's
+    // (many EHRs reference the Specimen only from the result Observation).
+    Specimen spec = getFirstAvailableSpecimen(getSpecimenReferences(report, observations), data);
+    if (spec != null) {
+      lrEntry.append(getSpecimenXml(spec, details));
     }
 
     // End the Organizer and the entry.
@@ -759,6 +766,41 @@ public class CdaResultGenerator {
       List<Observation.ObservationReferenceRangeComponent> referenceRange,
       List<Reference> reportPerformerRefs) {
 
+    return getXmlForObservationComponent(
+        details,
+        cd,
+        val,
+        id,
+        effective,
+        interpretation,
+        rowNum,
+        1,
+        performerRefs,
+        data,
+        version,
+        referenceRange,
+        reportPerformerRefs);
+  }
+
+  /**
+   * @param compIndex 1-based position of this result in its narrative row group; used to build
+   *     originalText references (e.g. #labTestName2-1) that match the narrative content IDs.
+   */
+  public static String getXmlForObservationComponent(
+      LaunchDetails details,
+      CodeableConcept cd,
+      Type val,
+      String id,
+      Type effective,
+      List<CodeableConcept> interpretation,
+      int rowNum,
+      int compIndex,
+      List<Reference> performerRefs,
+      R4FhirData data,
+      String version,
+      List<Observation.ObservationReferenceRangeComponent> referenceRange,
+      List<Reference> reportPerformerRefs) {
+
     StringBuilder lrEntry = new StringBuilder(2000);
 
     // Add the actual Result Observation
@@ -781,13 +823,13 @@ public class CdaResultGenerator {
     paths.add("DiagnosticReport.code");
     paths.add("Observation.value");
 
-    String contentRef =
-        CdaGeneratorConstants.LABTEST_TABLE_COL_1_BODY_CONTENT + Integer.toString(rowNum);
+    String contentSuffix = rowNum + "-" + compIndex;
+    String contentRef = CdaGeneratorConstants.LABTEST_TABLE_COL_1_BODY_CONTENT + contentSuffix;
     Pair<Boolean, String> obsCodeXml =
         getObservationCodeXml(details, cd, false, contentRef, paths, version);
 
     Pair<Boolean, String> obsValueXml = null;
-    contentRef = CdaGeneratorConstants.LABTEST_TABLE_COL_2_BODY_CONTENT + Integer.toString(rowNum);
+    contentRef = CdaGeneratorConstants.LABTEST_TABLE_COL_2_BODY_CONTENT + contentSuffix;
     if (val instanceof CodeableConcept) {
       paths.clear();
       paths.add("Observation.value");
@@ -1245,6 +1287,70 @@ public class CdaResultGenerator {
     }
 
     return sb.toString();
+  }
+
+  /**
+   * The Specimen references of a DiagnosticReport followed by those of its result Observations,
+   * each Specimen id once, in that order.
+   */
+  static List<Reference> getSpecimenReferences(
+      DiagnosticReport report, List<Observation> observations) {
+    List<Reference> refs = new ArrayList<>();
+    Set<String> ids = new HashSet<>();
+    if (report != null && report.hasSpecimen()) {
+      for (Reference r : report.getSpecimen()) {
+        addSpecimenReference(r, refs, ids);
+      }
+    }
+    if (observations != null) {
+      for (Observation obs : observations) {
+        if (obs != null && obs.hasSpecimen()) {
+          addSpecimenReference(obs.getSpecimen(), refs, ids);
+        }
+      }
+    }
+    return refs;
+  }
+
+  /**
+   * The Specimen to write for an organizer, from the references in order. Only Specimens that were
+   * loaded from the EHR and are not entered-in-error are considered. The first one that carries
+   * specimen details (type, collection date/time or body site) is preferred; otherwise the first
+   * usable one is returned. Null when none is usable.
+   */
+  static Specimen getFirstAvailableSpecimen(List<Reference> refs, R4FhirData data) {
+    Specimen firstUsable = null;
+    if (refs != null && data != null) {
+      for (Reference r : refs) {
+        Specimen spec = data.getSpecimenById(r.getReferenceElement().getIdPart());
+        if (spec == null || spec.getStatus() == Specimen.SpecimenStatus.ENTEREDINERROR) {
+          continue; // not loaded from the EHR, or not a valid specimen
+        }
+        if (hasSpecimenDetails(spec)) {
+          return spec;
+        }
+        if (firstUsable == null) {
+          firstUsable = spec;
+        }
+      }
+    }
+    return firstUsable;
+  }
+
+  /** True when the Specimen has something to write: type, collection date/time or body site. */
+  private static boolean hasSpecimenDetails(Specimen spec) {
+    return spec.hasType()
+        || (spec.hasCollection()
+            && (spec.getCollection().hasCollected() || spec.getCollection().hasBodySite()));
+  }
+
+  private static void addSpecimenReference(Reference r, List<Reference> refs, Set<String> ids) {
+    if (r != null && r.hasReference()) {
+      String id = r.getReferenceElement().getIdPart();
+      if (id != null && ids.add(id)) {
+        refs.add(r);
+      }
+    }
   }
 
   public static String getSpecimenXml(

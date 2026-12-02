@@ -1,6 +1,7 @@
 package com.drajer.bsa.service.impl;
 
 import ca.uhn.fhir.parser.IParser;
+import com.drajer.bsa.auth.EhrTokenStorageMode;
 import com.drajer.bsa.dao.NotificationContextDao;
 import com.drajer.bsa.dao.impl.PublicHealthMessagesDaoImpl;
 import com.drajer.bsa.ehr.service.EhrQueryService;
@@ -30,7 +31,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.hl7.fhir.r4.model.Bundle;
@@ -74,6 +74,9 @@ public class KarProcessorImpl implements KarProcessor {
 
   @Autowired HealthcareSettingsService hsService;
 
+  /** ecr.ehr.token.store: in-memory cache or the original database implementation. */
+  @Autowired EhrTokenStorageMode tokenStorage = EhrTokenStorageMode.memory();
+
   @Autowired PublicHealthMessagesDaoImpl phDao;
 
   @Autowired InfrastructureLoadManagerInterface loadManager;
@@ -113,6 +116,12 @@ public class KarProcessorImpl implements KarProcessor {
     data.setEhrQueryService(ehrInterface);
     data.setKarExecutionStateService(karExecutionStateService);
     data.setJobType(BsaJobType.IMMEDIATE_REPORTING);
+
+    HealthcareSetting hs = data.getHealthcareSetting();
+    if (tokenStorage.isInMemory() && hs != null) {
+      // In-memory mode: nothing the token cache sets on the HealthcareSetting is saved.
+      hsService.markReadOnly(hs);
+    }
 
     // Get existing ph message for the same patient/encounter/kar/fhirserver combination.
 
@@ -188,7 +197,6 @@ public class KarProcessorImpl implements KarProcessor {
     NotificationContext nc = null;
     PublicHealthMessage publicHealthMessage = null;
     KarProcessingData kd = new KarProcessingData();
-    String tokenAtStart = null;
     try {
 
       KarExecutionState state =
@@ -204,12 +212,11 @@ public class KarProcessorImpl implements KarProcessor {
           kd.setExecutionSequenceId(data.getJobId());
           kd.setNotificationContext(nc);
           HealthcareSetting hs = hsService.getHealthcareSettingByUrl(state.getHsFhirServerUrl());
-          // Read-only: Hibernate never writes the shared HealthcareSetting with this job's commit,
-          // even when the token is refreshed. The refreshed token is saved once at the end of the
-          // job, in its own transaction.
-          hsService.markReadOnly(hs);
+          if (tokenStorage.isInMemory()) {
+            // In-memory mode: nothing the token cache sets on the HealthcareSetting is saved.
+            hsService.markReadOnly(hs);
+          }
           kd.setHealthcareSetting(hs);
-          tokenAtStart = currentToken(kd);
           kd.setKar(knowledgeArtifactRepositorySystem.getById(state.getKarUniqueId()));
           kd.setxRequestId(data.getxRequestId());
           kd.setxCorrelationId(nc.getxCorrelationId());
@@ -390,37 +397,9 @@ public class KarProcessorImpl implements KarProcessor {
         logger.error("Retrhowing exception since the retries have not maxed out ");
         throw e;
       }
-    } finally {
-      saveRefreshedEhrAccessToken(kd, tokenAtStart);
     }
 
     // Save Data only if everything is good
-  }
-
-  private static String currentToken(KarProcessingData kd) {
-    HealthcareSetting hs = kd.getHealthcareSetting();
-    return hs != null ? hs.getEhrAccessToken() : null;
-  }
-
-  /**
-   * Saves the EHR access token once, at the end of the job, if the job refreshed it. The save runs
-   * in its own transaction (REQUIRES_NEW), and any failure is logged and ignored, so that a
-   * conflict on the shared HealthcareSetting row can never fail or roll back the eICR job.
-   */
-  void saveRefreshedEhrAccessToken(KarProcessingData kd, String tokenAtStart) {
-    HealthcareSetting hs = kd.getHealthcareSetting();
-    if (hs == null || hs.getId() == null || Objects.equals(tokenAtStart, hs.getEhrAccessToken())) {
-      return;
-    }
-    try {
-      hsService.saveEhrAccessToken(hs);
-    } catch (Exception e) {
-      logger.warn(
-          "Could not save the refreshed EHR access token for HealthcareSetting {}; the job"
-              + " continues and the next job will refresh the token if needed.",
-          hs.getId(),
-          e);
-    }
   }
 
   private PublicHealthMessage getPublicHealthMessage(
