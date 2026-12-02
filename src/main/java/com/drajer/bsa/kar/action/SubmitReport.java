@@ -21,6 +21,7 @@ import com.drajer.bsa.model.PublicHealthAuthority;
 import com.drajer.bsa.routing.impl.DirectTransportImpl;
 import com.drajer.bsa.routing.impl.RestfulTransportImpl;
 import com.drajer.bsa.service.PublicHealthAuthorityService;
+import com.drajer.bsa.service.SubmissionTracker;
 import com.drajer.bsa.utils.BsaServiceUtils;
 import com.drajer.ecrapp.util.ApplicationUtils;
 import com.drajer.sof.utils.FhirContextInitializer;
@@ -73,7 +74,18 @@ public class SubmitReport extends BsaAction {
 
   private FhirContextInitializer fhirContextInitializer;
 
+  /** Records the submission before and after sending; null when submission tracking is not set. */
+  private SubmissionTracker submissionTracker;
+
   private String checkResponseActionId;
+
+  public SubmissionTracker getSubmissionTracker() {
+    return submissionTracker;
+  }
+
+  public void setSubmissionTracker(SubmissionTracker submissionTracker) {
+    this.submissionTracker = submissionTracker;
+  }
 
   public String getCheckResponseActionId() {
     return checkResponseActionId;
@@ -176,6 +188,11 @@ public class SubmitReport extends BsaAction {
     // Handle Direct.
     if (Boolean.TRUE.equals(hs.getIsDirect())) {
 
+      if (!readyToSend(data)) {
+        logger.info(" Report was already sent via Direct Transport by an earlier attempt ");
+        return true;
+      }
+
       logger.info(" Sending payload via Direct Transport ");
 
       directSender.sendEicrDataUsingDirect(data);
@@ -183,6 +200,7 @@ public class SubmitReport extends BsaAction {
       logger.info(" Finished Sending payload via Direct Transport ");
 
       // The eICR has left eCRNow: record it now, before anything else can fail
+      recordSent(data);
 
       // Setup a rrCheck schedule job after a delay of 300 seconds.
       if (Boolean.FALSE.equals(ignoreTimers)) {
@@ -219,10 +237,16 @@ public class SubmitReport extends BsaAction {
         && restSubmitter != null
         && !StringUtils.isEmpty(data.getSubmittedCdaData())) {
 
+      if (!readyToSend(data)) {
+        logger.info(" Report was already sent to the restful endpoint by an earlier attempt ");
+        return true;
+      }
+
       logger.info(" Submitting to restful endpoint ");
       restSubmitter.sendEicrDataUsingRestfulApi(data);
 
-      // The eICR has left eCRNow: record it now, before anything else can failed
+      // The eICR has left eCRNow: record it now, before anything else can fail
+      recordSent(data);
 
     } else if (Boolean.TRUE.equals(hs.getIsXdr())) {
       logger.info(" Submitting to XDR endpoint :TO DO");
@@ -237,6 +261,23 @@ public class SubmitReport extends BsaAction {
     // There should not be any errors in production.
 
     return true;
+  }
+
+  /**
+   * Records the submission as IN_PROGRESS before it is sent (when submission tracking is on).
+   *
+   * @return false when an earlier attempt of this scheduled job already sent the report.
+   */
+  private boolean readyToSend(KarProcessingData data) {
+    return submissionTracker == null
+        || submissionTracker.beforeSend(data) == SubmissionTracker.Decision.SEND;
+  }
+
+  /** Records the submission as SUBMITTED right after the transport accepted it. */
+  private void recordSent(KarProcessingData data) {
+    if (submissionTracker != null) {
+      submissionTracker.afterSend(data);
+    }
   }
 
   public void submitFhirOutput(

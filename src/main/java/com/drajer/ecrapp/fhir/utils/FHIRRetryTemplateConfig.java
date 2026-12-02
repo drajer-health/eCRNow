@@ -18,6 +18,28 @@ public class FHIRRetryTemplateConfig {
   private List<Integer> retryStatusCodes;
   private Map<String, HttpMethodType> httpMethodTypeMap;
 
+  /** Longest wait honoured from a Retry-After header before retrying a FHIR request. */
+  private long retryAfterMaxMillis = 10_000;
+
+  /** Random variation of the retry wait, in percent either way, to spread out retries. */
+  private int jitterPercent = 20;
+
+  public long getRetryAfterMaxMillis() {
+    return retryAfterMaxMillis;
+  }
+
+  public void setRetryAfterMaxMillis(long retryAfterMaxMillis) {
+    this.retryAfterMaxMillis = retryAfterMaxMillis;
+  }
+
+  public int getJitterPercent() {
+    return jitterPercent;
+  }
+
+  public void setJitterPercent(int jitterPercent) {
+    this.jitterPercent = jitterPercent;
+  }
+
   public int getMaxRetries() {
     return (maxRetries > 0 ? maxRetries : 0);
   }

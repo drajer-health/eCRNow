@@ -2,6 +2,7 @@ package com.drajer.bsa.auth.impl;
 
 import com.drajer.bsa.auth.AuthorizationService;
 import com.drajer.bsa.auth.TokenEndpointHttp;
+import com.drajer.bsa.auth.TokenEndpointRetry;
 import com.drajer.bsa.model.FhirServerDetails;
 import com.drajer.sof.model.Response;
 import com.jayway.jsonpath.JsonPath;
@@ -13,6 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -52,6 +54,10 @@ public class PasswordAuthorizationServiceImpl implements AuthorizationService {
 
   @Value("${ecr.ehr.token.read-timeout-ms:120000}")
   int tokenReadTimeoutMillis;
+
+  /** Retries temporary token endpoint failures; null (no retries) when not created by Spring. */
+  @Autowired(required = false)
+  TokenEndpointRetry tokenEndpointRetry;
 
   /**
    * @param fsd The processing context which contains information such as patient, encounter
@@ -99,7 +105,10 @@ public class PasswordAuthorizationServiceImpl implements AuthorizationService {
     map.add("username", fsd.getUsername());
     map.add("password", fsd.getPassword());
     HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(map, headers);
-    ResponseEntity<?> response = resTemplate.postForEntity(tokenEndpoint, request, Response.class);
+    final String endpoint = tokenEndpoint;
+    ResponseEntity<?> response =
+        TokenEndpointRetry.orDisabled(tokenEndpointRetry)
+            .execute(endpoint, () -> resTemplate.postForEntity(endpoint, request, Response.class));
     return new JSONObject(Objects.requireNonNull(response.getBody()));
   }
 
@@ -112,14 +121,18 @@ public class PasswordAuthorizationServiceImpl implements AuthorizationService {
         TokenEndpointHttp.withTimeouts(
             new RestTemplate(), tokenConnectTimeoutMillis, tokenReadTimeoutMillis);
     try {
+      String wellKnownUrl = String.format("%s/%s", url, WELL_KNOWN);
       ResponseEntity<String> res =
-          resTemplate.getForEntity(String.format("%s/%s", url, WELL_KNOWN), String.class);
+          TokenEndpointRetry.orDisabled(tokenEndpointRetry)
+              .execute(wellKnownUrl, () -> resTemplate.getForEntity(wellKnownUrl, String.class));
       JSONArray result = JsonPath.read(res.getBody(), "$.token_endpoint");
       return result.get(0).toString();
     } catch (Exception e1) {
       try {
+        String metadataUrl = String.format("%s/metadata", url);
         ResponseEntity<String> res =
-            resTemplate.getForEntity(String.format("%s/metadata", url), String.class);
+            TokenEndpointRetry.orDisabled(tokenEndpointRetry)
+                .execute(metadataUrl, () -> resTemplate.getForEntity(metadataUrl, String.class));
         // jsonpath allows filtering through lists with '?', where '@' represents the current
         // element
         JSONArray result =

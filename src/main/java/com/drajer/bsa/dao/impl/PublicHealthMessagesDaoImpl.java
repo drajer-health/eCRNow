@@ -2,6 +2,7 @@ package com.drajer.bsa.dao.impl;
 
 import com.drajer.bsa.dao.PublicHealthMessagesDao;
 import com.drajer.bsa.model.PublicHealthMessage;
+import com.drajer.bsa.service.SubmissionTracker;
 import com.drajer.ecrapp.dao.AbstractDao;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.*;
@@ -34,6 +35,7 @@ public class PublicHealthMessagesDaoImpl extends AbstractDao implements PublicHe
   public static final String RESPONSE_PROCESSING_INS = "responseProcessingInstruction";
   public static final String RESPONSE_PROCESSING_STATUS = "responseProcessingStatus";
   public static final String SUBMISSION_MESSAGE_STATUS = "submissionMessageStatus";
+  public static final String INITIATING_ACTION = "initiatingAction";
 
   @Override
   public PublicHealthMessage saveOrUpdate(PublicHealthMessage message) {
@@ -73,6 +75,25 @@ public class PublicHealthMessagesDaoImpl extends AbstractDao implements PublicHe
       Query<PublicHealthMessage> q = getSession().createQuery(cq);
 
       return q.uniqueResultOptional().map(PublicHealthMessage::getSubmittedVersionNumber).orElse(0);
+    }
+  }
+
+  @Override
+  public PublicHealthMessage getActiveSubmission(String initiatingAction) {
+    try (EntityManager em = getSession().getEntityManagerFactory().createEntityManager()) {
+      CriteriaBuilder cb = em.getCriteriaBuilder();
+      CriteriaQuery<PublicHealthMessage> cq = cb.createQuery(PublicHealthMessage.class);
+      Root<PublicHealthMessage> root = cq.from(PublicHealthMessage.class);
+      cq.where(
+          cb.and(
+              cb.equal(root.get(INITIATING_ACTION), initiatingAction),
+              root.get(SUBMISSION_MESSAGE_STATUS).in(SubmissionTracker.TRACKED_STATUSES)));
+      cq.orderBy(cb.desc(root.get(SUBMITTED_VERSION_NUMBER)));
+
+      Query<PublicHealthMessage> q = getSession().createQuery(cq);
+      q.setMaxResults(1);
+
+      return q.uniqueResultOptional().orElse(null);
     }
   }
 

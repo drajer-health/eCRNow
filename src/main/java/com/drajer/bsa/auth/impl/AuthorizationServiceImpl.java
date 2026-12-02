@@ -2,6 +2,7 @@ package com.drajer.bsa.auth.impl;
 
 import com.drajer.bsa.auth.AuthorizationService;
 import com.drajer.bsa.auth.TokenEndpointHttp;
+import com.drajer.bsa.auth.TokenEndpointRetry;
 import com.drajer.bsa.model.BsaTypes;
 import com.drajer.bsa.model.FhirServerDetails;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,7 @@ import org.apache.commons.text.StringEscapeUtils;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -46,6 +48,10 @@ public class AuthorizationServiceImpl implements AuthorizationService {
 
   @Value("${ecr.ehr.token.read-timeout-ms:120000}")
   int tokenReadTimeoutMillis;
+
+  /** Retries temporary token endpoint failures; null (no retries) when not created by Spring. */
+  @Autowired(required = false)
+  TokenEndpointRetry tokenEndpointRetry;
 
   @Override
   public JSONObject getAuthorizationToken(FhirServerDetails fsd) {
@@ -94,8 +100,12 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         }
 
         HttpEntity<MultiValueMap<String, String>> entity = new HttpEntity<>(map, headers);
+        String tokenUrl = fsd.getTokenUrl();
         ResponseEntity<String> response =
-            resTemplate.exchange(fsd.getTokenUrl(), HttpMethod.POST, entity, String.class);
+            TokenEndpointRetry.orDisabled(tokenEndpointRetry)
+                .execute(
+                    tokenUrl,
+                    () -> resTemplate.exchange(tokenUrl, HttpMethod.POST, entity, String.class));
         Objects.requireNonNull(response.getBody());
         tokenResponse = new JSONObject(response.getBody());
 

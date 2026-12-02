@@ -24,6 +24,13 @@ public interface PublicHealthMessagesDao {
 
   PublicHealthMessage getBySubmittedDataId(String subId);
 
+  /**
+   * Returns the submission recorded by submission tracking for this initiating action (action type
+   * + scheduled job id) with status IN_PROGRESS, SUBMITTED or SUCCESS, the highest version first,
+   * or null when there is none.
+   */
+  PublicHealthMessage getActiveSubmission(String initiatingAction);
+
   List<PublicHealthMessage> getPublicHealthMessage(Map<String, String> searchParams);
 
   List<PublicHealthMessage> getByXRequestId(String xRequestId);

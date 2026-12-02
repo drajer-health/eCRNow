@@ -497,6 +497,12 @@ public class EhrFhirR4QueryServiceImpl implements EhrQueryService {
 
     logger.info(" Retrieving New Access Token since the old one is not valid anymore ");
     JSONObject tokenResponse = authUtils.getToken(data.getHealthcareSetting());
+    if (tokenResponse == null) {
+      throw new EhrAccessTokenException(
+          "Could not obtain an EHR access token for "
+              + data.getHealthcareSetting().getFhirServerBaseURL()
+              + "; see the preceding token endpoint error");
+    }
 
     String accessToken = tokenResponse.getString(EHR_ACCESS_TOKEN);
     int expirationDuration = tokenResponse.getInt(EHR_ACCESS_TOKEN_EXPIRES_IN);

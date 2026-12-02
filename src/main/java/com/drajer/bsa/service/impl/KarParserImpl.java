@@ -31,6 +31,7 @@ import com.drajer.bsa.scheduler.BsaScheduler;
 import com.drajer.bsa.service.KarParser;
 import com.drajer.bsa.service.KarService;
 import com.drajer.bsa.service.PublicHealthAuthorityService;
+import com.drajer.bsa.service.SubmissionTracker;
 import com.drajer.bsa.utils.BsaConstants;
 import com.drajer.bsa.utils.BsaServiceUtils;
 import com.drajer.bsa.utils.SubscriptionUtils;
@@ -197,6 +198,9 @@ public class KarParserImpl implements KarParser {
   @Autowired RestfulTransportImpl restSubmitter;
 
   @Autowired AuthorizationUtils authUtils;
+
+  @Autowired(required = false)
+  SubmissionTracker submissionTracker;
 
   @Autowired FhirContextInitializer fhirContextInitializer;
 
@@ -876,6 +880,7 @@ public class KarParserImpl implements KarParser {
       sr.setFhirContextInitializer(fhirContextInitializer);
       sr.setAuthorizationUtils(authUtils);
       sr.setPublicHealthAuthorityService(publicHealthAuthorityService);
+      sr.setSubmissionTracker(submissionTracker);
       populateCheckResponseAction(sr, art, plan);
     } else if (action.getType() == ActionType.CREATE_REPORT) {
       CreateReport cr = (CreateReport) action;

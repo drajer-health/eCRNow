@@ -4,7 +4,6 @@ import com.drajer.ecrapp.fhir.utils.FHIRRetryTemplateConfig;
 import com.drajer.ecrapp.fhir.utils.RetryableException;
 import org.springframework.classify.Classifier;
 import org.springframework.retry.RetryPolicy;
-import org.springframework.retry.backoff.FixedBackOffPolicy;
 import org.springframework.retry.policy.ExceptionClassifierRetryPolicy;
 import org.springframework.retry.policy.NeverRetryPolicy;
 import org.springframework.retry.policy.SimpleRetryPolicy;
@@ -17,7 +16,7 @@ public class RetryStatusCode {
   private FHIRRetryTemplateConfig fhirRetryTemplateConfig;
   private SimpleRetryPolicy simpleRetryPolicy;
   private RetryTemplate retryTemplate;
-  private FixedBackOffPolicy backOffPolicy;
+  private RetryAfterBackOffPolicy backOffPolicy;
 
   public RetryStatusCode(FHIRRetryTemplateConfig fhirRetryTemplateConfig) {
     this.fhirRetryTemplateConfig = fhirRetryTemplateConfig;
@@ -25,8 +24,12 @@ public class RetryStatusCode {
 
   public RetryTemplate configureRetryTemplate() {
     retryTemplate = new RetryTemplate();
-    backOffPolicy = new FixedBackOffPolicy();
-    backOffPolicy.setBackOffPeriod(fhirRetryTemplateConfig.getRetryWaitTimeInMillis());
+    // Waits Retry-After when the EHR sends it, otherwise the configured period with jitter.
+    backOffPolicy =
+        new RetryAfterBackOffPolicy(
+            fhirRetryTemplateConfig.getRetryWaitTimeInMillis(),
+            fhirRetryTemplateConfig.getRetryAfterMaxMillis(),
+            fhirRetryTemplateConfig.getJitterPercent());
     ExceptionClassifierRetryPolicy policy = new ExceptionClassifierRetryPolicy();
     policy.setExceptionClassifier(configureStatusCodeBasedRetryPolicy());
     retryTemplate.setBackOffPolicy(backOffPolicy);

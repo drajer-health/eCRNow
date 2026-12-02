@@ -4,6 +4,7 @@ import com.drajer.bsa.service.KarProcessor;
 import com.drajer.ecrapp.util.ApplicationUtils;
 import com.github.kagkarlsson.scheduler.task.Task;
 import com.github.kagkarlsson.scheduler.task.helper.Tasks;
+import java.time.Duration;
 import org.hibernate.ObjectDeletedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,26 @@ public class ScheduleJobConfiguration {
 
   @Autowired KarProcessor karProcessor;
 
+  /**
+   * When true, a scheduled job runs without a job-wide transaction and records each eICR submission
+   * as it happens (see SubmissionTracker), so a retried job never sends a report again.
+   */
+  @Value("${ecr.submission.tracking.enabled:false}")
+  boolean submissionTrackingEnabled;
+
+  /** Wait before the first retry of a failed job; later retries wait longer (backoff). */
+  @Value("${ecr.job.retry.initial-delay-seconds:300}")
+  long retryInitialDelaySeconds;
+
+  @Value("${ecr.job.retry.multiplier:2.0}")
+  double retryMultiplier;
+
+  @Value("${ecr.job.retry.max-delay-seconds:3600}")
+  long retryMaxDelaySeconds;
+
+  @Value("${ecr.job.retry.jitter-percent:20}")
+  int retryJitterPercent;
+
   @Value("${timer.retries:3}")
   private Integer timerRetries;
 
@@ -39,7 +60,12 @@ public class ScheduleJobConfiguration {
     logger.info("Initializing the One time task");
 
     return Tasks.oneTime("BsaScheduledJob", ScheduledJobData.class)
-        .onFailureRetryLater()
+        .onFailure(
+            new BackoffFailureHandler<>(
+                Duration.ofSeconds(retryInitialDelaySeconds),
+                retryMultiplier,
+                Duration.ofSeconds(retryMaxDelaySeconds),
+                retryJitterPercent))
         .execute(
             (inst, ctx) -> {
               try {
@@ -55,7 +81,12 @@ public class ScheduleJobConfiguration {
                     inst.getData().getKarExecutionStateId(),
                     inst.getData().getxRequestId());
 
-                karProcessor.applyKarForScheduledJob(inst.getData(), inst, ctx);
+                if (submissionTrackingEnabled) {
+                  karProcessor.applyKarForScheduledJobWithoutJobTransaction(
+                      inst.getData(), inst, ctx);
+                } else {
+                  karProcessor.applyKarForScheduledJob(inst.getData(), inst, ctx);
+                }
 
                 logger.info(
                     "Successfully Completed Executing Task for {}, Action Id: {}, KarExecutionStateId: {}, xRequestId : {}",

@@ -72,6 +72,20 @@ The routing module is used to submit/transmit the eICR created to the public hea
 | ecr.ehr.token.lock-timeout-seconds=140               | Maximum seconds a job waits while another job obtains the EHR access token for the same FHIR server. Keep it at least `ecr.ehr.token.connect-timeout-ms` + `ecr.ehr.token.read-timeout-ms` (135 seconds with the values shown). See [Token Endpoint Timeouts](#token-endpoint-timeouts). |
 | ecr.ehr.token.connect-timeout-ms=15000               | Milliseconds allowed to open a connection to the EHR token endpoint and SMART configuration endpoint (15 seconds). |
 | ecr.ehr.token.read-timeout-ms=120000                 | Milliseconds to wait for data from the EHR token endpoint and SMART configuration endpoint after the connection is open (120 seconds). If the EHR takes longer to return a token, increase it together with `ecr.ehr.token.lock-timeout-seconds`. |
+| ecr.ehr.token.retry.max-attempts=2                   | Number of retries after a temporary token endpoint failure (HTTP 429, 5xx, connection refused or connect timeout). `0` disables retries. See [Retrying Temporary Token Endpoint Failures](#retrying-temporary-token-endpoint-failures). |
+| ecr.ehr.token.retry.initial-backoff-ms=500           | Wait before the first retry; it doubles for each further retry, with random jitter. |
+| ecr.ehr.token.retry.max-backoff-ms=5000              | Maximum wait between retries. A `Retry-After` value longer than this is not waited for; the request fails and the job is retried later by the scheduler. |
+| ecr.ehr.token.retry.status-codes=429,500,502,503,504 | HTTP status codes that are retried. |
+| ecr.ehr.token.cooldown-seconds=30                    | After a token request still fails with a temporary error, no further request is made to that token endpoint from the instance for this long (or the `Retry-After` of the response), doubled for each further consecutive failure. Jobs that need a token in the meantime fail at once and are retried later. `0` disables it. |
+| ecr.ehr.token.max-cooldown-seconds=300               | Longest cooldown of a token endpoint. |
+| ecr.job.non-retryable-status-codes=400,401,403       | A scheduled job that fails because of an HTTP response with one of these statuses is not retried and is marked failed at once. Other failures are retried. |
+| ecr.job.retry.initial-delay-seconds=300              | Wait before the first retry of a failed scheduled job. |
+| ecr.job.retry.multiplier=2.0                         | Each further retry of a scheduled job waits this many times longer. |
+| ecr.job.retry.max-delay-seconds=3600                 | Longest wait between retries of a scheduled job. |
+| ecr.job.retry.jitter-percent=20                      | Random variation of the job retry wait, in percent either way. |
+| ecrfhirretrytemplate.retryAfterMaxMillis=10000       | Longest `Retry-After` wait honoured when retrying a FHIR request to the EHR. |
+| ecrfhirretrytemplate.jitterPercent=20                | Random variation of the FHIR request retry wait, in percent either way. |
+| ecr.submission.tracking.enabled=false                | When `true`, every eICR sent by a scheduled job is recorded in its PH message before and after sending (`IN_PROGRESS` → `SUBMITTED` → `SUCCESS`), each change committed at once, so a retried job never sends a report again. Default `false` (unchanged behaviour). See [Submission Tracking](#submission-tracking). |
 | hikari.maximum_pool_size                             | Maximum number of database connections per application instance. Set it to `db-scheduler.threads` + 2 to 4. |
 | hikari.minimum_idle                                  | Minimum number of idle connections kept in the pool. |
 | hikari.connection_timeout                            | Milliseconds a thread waits for a free connection before failing. Recommended `30000` (30 seconds), so an exhausted pool shows up as an error quickly instead of stalling jobs. |
@@ -246,6 +260,46 @@ Notes:
 - Do not increase `ecr.ehr.token.connect-timeout-ms` for a slow EHR. A slow server still accepts connections quickly; a connection that cannot be opened within 15 seconds indicates the server is unreachable.
 - Longer timeouts tolerate slower EHRs, but when the EHR is unavailable, jobs for that FHIR server take longer to fail. If the token metrics show that an EHR always responds within a few seconds, shorter values (for example `30000` and `45`) can be used so that failures are detected sooner.
 
+### Retrying Temporary Token Endpoint Failures
+
+When a call to the EHR token endpoint or SMART configuration endpoint fails with a temporary error, eCRNow retries it a limited number of times before failing the job.
+
+| Failure | Retried |
+|---|---|
+| HTTP 429 Too Many Requests, 500, 502, 503, 504 (configurable) | Yes |
+| Connection refused, connect timeout | Yes |
+| Read timeout | No. The full read timeout has already elapsed. |
+| Other HTTP 4xx, for example 400 or 401 for invalid client credentials | No. A retry cannot correct a configuration error. |
+
+| Property | Default | Purpose |
+|---|---|---|
+| `ecr.ehr.token.retry.max-attempts` | `2` | Number of retries. `0` disables retries. |
+| `ecr.ehr.token.retry.initial-backoff-ms` | `500` | Wait before the first retry. |
+| `ecr.ehr.token.retry.max-backoff-ms` | `5000` | Maximum wait between retries. |
+| `ecr.ehr.token.retry.status-codes` | `429,500,502,503,504` | HTTP status codes that are retried. |
+
+Behaviour:
+
+- **Backoff with jitter.** The wait doubles for each retry (500 ms, 1 s, 2 s, up to `max-backoff-ms`), and a random part of it is varied so that several instances do not retry at the same moment.
+- **Retry-After.** If the response includes a `Retry-After` header, eCRNow waits that long instead. If the requested wait is longer than `max-backoff-ms`, the request is not retried; the job fails and is retried later by the scheduler.
+- **Within the lock timeout.** Other jobs for the same FHIR server wait while one job obtains the token, so a retry is made only if it can complete within `ecr.ehr.token.lock-timeout-seconds`: the elapsed time, the wait and one more call (`connect-timeout-ms` + `read-timeout-ms`) must fit. With the default timeouts this leaves about 5 seconds for retries, which is sufficient for errors that are returned quickly, such as HTTP 429 and 503.
+- **After the retries.** If the token still cannot be obtained, the job fails with a clear error and is retried by the scheduler. In `memory` mode, a job keeps using the current token if it has not yet expired.
+
+Each retry is logged at WARN level with the endpoint, the HTTP status or error, the attempt number and the wait. Access tokens and credentials are not logged.
+
+### Token Endpoint Cooldown
+
+When a token request still fails with a temporary error (HTTP 429, 5xx, connection refused or connect timeout) after its retries, eCRNow makes no further request to that token endpoint from the instance until the cooldown ends. The cooldown is the `Retry-After` of the response when present (up to `ecr.ehr.token.max-cooldown-seconds`), otherwise `ecr.ehr.token.cooldown-seconds`, doubled for each further consecutive failure and varied by 20%. Jobs that need a new token during the cooldown fail at once without calling the EHR and are retried later; in `memory` mode, jobs keep using a token that has not yet expired. The next successful request ends the cooldown. This prevents a rate-limited or failing token endpoint from receiving a request from every waiting job. Set `ecr.ehr.token.cooldown-seconds=0` to disable it.
+
+### Scheduled Job Retries
+
+A scheduled job that fails is retried up to `timer.retries` times.
+
+- **Not retried:** a failure caused by an HTTP response with a status in `ecr.job.non-retryable-status-codes` (default `400,401,403`), for example invalid client credentials or a report rejected by the receiver. The job is marked failed at once with the reason in the log.
+- **Retried with backoff:** all other failures (HTTP 429 and 5xx, timeouts, connection and database errors). The first retry waits `ecr.job.retry.initial-delay-seconds` (default 300, as before); each further retry waits `ecr.job.retry.multiplier` times longer, up to `ecr.job.retry.max-delay-seconds`, varied by `ecr.job.retry.jitter-percent` so that jobs that failed together do not all run again at the same moment.
+
+FHIR requests to the EHR are retried as configured under `ecrfhirretrytemplate`; the wait between attempts now honours the `Retry-After` header of the response (up to `ecrfhirretrytemplate.retryAfterMaxMillis`) and is varied by `ecrfhirretrytemplate.jitterPercent`.
+
 ### Changing the Mode
 
 Changes to these properties take effect after the instances are restarted. To revert to the original behaviour, set `ecr.ehr.token.store=database` (environment variable `ECR_EHR_TOKEN_STORE=database`) and restart the instances.
@@ -253,6 +307,35 @@ Changes to these properties take effect after the instances are restarted. To re
 ### Monitoring Token Behaviour
 
 Set `ecr.ehr.token.metrics.enabled=true` (environment variable `ECR_EHR_TOKEN_METRICS_ENABLED=true`) to log token metrics every `ecr.ehr.token.metrics.summary-interval-seconds`. The summary reports how each token request was served (reused, renewed, newly requested or failed) and how long jobs waited for a token. Use these metrics to confirm the number of token requests reaching the EHR, then disable them when no longer required.
+
+## Submission Tracking
+
+Submission tracking prevents a scheduled job from sending the same eICR twice. Without it, a scheduled job runs in one database transaction; if any step fails after the eICR has been sent (for example an EHR token error, a database lock or a connection failure), the transaction is rolled back, the PH message of the sent report is lost, and the retried job sends a new report with the same version number.
+
+With `ecr.submission.tracking.enabled=true`:
+
+- The scheduled job runs without a job-wide transaction. Each database write commits in its own short transaction, and no database connection is held while the job waits on the EHR, the token endpoint or the report transport. No additional connections are needed.
+- The PH message of each eICR is saved with `submission_message_status`:
+
+| Status | Saved when | A retry of the same job |
+|---|---|---|
+| `IN_PROGRESS` | Just before the report is sent | Sends the stored report again unchanged (same document id and version), because it is not known whether it arrived |
+| `SUBMITTED` | As soon as the Direct or REST transport accepts the report | Does not send it again |
+| `SUCCESS` | When the job completes | Does not send it again |
+
+- If the PH message cannot be saved as `IN_PROGRESS`, the report is not sent and the job is retried.
+- If it cannot be saved as `SUBMITTED`, the save is retried with backoff (`ecr.submission.tracking.confirm-attempts`, default `4`; `ecr.submission.tracking.confirm-backoff-ms`, default `1000`).
+- When a job finally fails, a tracked PH message keeps its status and version; no separate `FAILED` message is added.
+
+Before enabling it, create this index. It stops two executions of the same job from recording two submissions:
+
+```sql
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_phm_v2_active_submission
+  ON ph_messages_v2 (initiating_action)
+  WHERE submission_message_status IN ('IN_PROGRESS', 'SUBMITTED', 'SUCCESS');
+```
+
+Changes take effect after the instances are restarted. Set `ecr.submission.tracking.enabled=false` to return to the original behaviour.
 
 ---
 # 3. eCRNow-UI Project and its relationship to eCRNow:

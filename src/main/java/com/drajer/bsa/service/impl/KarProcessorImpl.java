@@ -18,11 +18,13 @@ import com.drajer.bsa.model.KarExecutionState;
 import com.drajer.bsa.model.KarProcessingData;
 import com.drajer.bsa.model.NotificationContext;
 import com.drajer.bsa.model.PublicHealthMessage;
+import com.drajer.bsa.scheduler.JobErrorClassifier;
 import com.drajer.bsa.scheduler.ScheduledJobData;
 import com.drajer.bsa.service.HealthcareSettingsService;
 import com.drajer.bsa.service.KarExecutionStateService;
 import com.drajer.bsa.service.KarProcessor;
 import com.drajer.bsa.service.NotificationContextService;
+import com.drajer.bsa.service.SubmissionTracker;
 import com.drajer.bsa.utils.BsaServiceUtils;
 import com.github.kagkarlsson.scheduler.task.ExecutionContext;
 import com.github.kagkarlsson.scheduler.task.TaskInstance;
@@ -43,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -80,6 +83,14 @@ public class KarProcessorImpl implements KarProcessor {
   @Autowired PublicHealthMessagesDaoImpl phDao;
 
   @Autowired InfrastructureLoadManagerInterface loadManager;
+
+  /** Records eICR submissions of scheduled jobs; null (not used) when not created by Spring. */
+  @Autowired(required = false)
+  SubmissionTracker submissionTracker;
+
+  /** Decides whether a failed job is retried; null (always retried) when not created by Spring. */
+  @Autowired(required = false)
+  JobErrorClassifier jobErrorClassifier;
 
   @Value("${enable.throttling:false}")
   Boolean throttlingEnabled;
@@ -189,6 +200,15 @@ public class KarProcessorImpl implements KarProcessor {
    *     retrieved as part of the call back.
    */
   @Override
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public void applyKarForScheduledJobWithoutJobTransaction(
+      ScheduledJobData data, TaskInstance<ScheduledJobData> inst, ExecutionContext ctx) {
+    // A direct call bypasses the transactional proxy, so the job runs without a job-wide
+    // transaction: each DAO and service call below commits in its own short transaction.
+    applyKarForScheduledJob(data, inst, ctx);
+  }
+
+  @Override
   public void applyKarForScheduledJob(
       ScheduledJobData data, TaskInstance<ScheduledJobData> inst, ExecutionContext ctx) {
 
@@ -293,7 +313,9 @@ public class KarProcessorImpl implements KarProcessor {
                     action.process(kd, ehrInterface);
 
                     // persist relevant outputs
-                    if (kd.getPhm() != null) {
+                    if (kd.getPhm() != null
+                        && (submissionTracker == null
+                            || !submissionTracker.completeSubmission(kd))) {
                       logger.info("Updating database with PhMesssage data ");
                       phDao.saveOrUpdate(kd.getPhm());
                     }
@@ -325,7 +347,11 @@ public class KarProcessorImpl implements KarProcessor {
 
                 } catch (Exception e) {
 
-                  if (StringUtils.isNotBlank(kd.getSubmittedCdaData())) {
+                  // A submission recorded by submission tracking may already have been sent:
+                  // keep that record (and its version) instead of adding a FAILED message.
+                  if (StringUtils.isNotBlank(kd.getSubmittedCdaData())
+                      && (submissionTracker == null
+                          || !submissionTracker.isTrackedSubmission(kd))) {
                     publicHealthMessage =
                         createPublicHealthMessage(
                             kd, kd.getSubmittedCdaData(), SUBMISSION_STATUS_FAILED);
@@ -374,18 +400,26 @@ public class KarProcessorImpl implements KarProcessor {
       }
 
     } catch (Exception e) {
-      if ((ctx.getExecution().consecutiveFailures + 1) >= timerRetries) {
+      boolean retryable = jobErrorClassifier == null || jobErrorClassifier.isRetryable(e);
+      if (!retryable || (ctx.getExecution().consecutiveFailures + 1) >= timerRetries) {
         logger.error(
-            "Error in executing Task for {}, Action Id : {}, KarExecutionStateId : {}, xRequestId : {} setting notification context to FAILED",
+            "Error in executing Task for {}, Action Id : {}, KarExecutionStateId : {}, xRequestId : {} setting notification context to FAILED ({})",
             inst.getTaskAndInstance(),
             inst.getData().getActionId(),
             inst.getData().getKarExecutionStateId(),
-            inst.getData().getxRequestId());
+            inst.getData().getxRequestId(),
+            retryable ? "retries exhausted" : "not retryable: " + e.getMessage());
 
         if (publicHealthMessage != null
             && !StringUtils.isBlank(publicHealthMessage.getSubmittedCdaData())) {
           publicHealthMessage.setSubmissionMessageStatus(SUBMISSION_STATUS_FAILED);
           phDao.saveOrUpdate(publicHealthMessage);
+        }
+
+        // A tracked report that the receiver definitively rejected was not accepted: FAILED.
+        // After retries are exhausted for other errors the outcome is unknown: it stays as is.
+        if (!retryable && submissionTracker != null) {
+          submissionTracker.markRejected(kd, e);
         }
 
         if (nc != null) {

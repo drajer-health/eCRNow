@@ -25,4 +25,14 @@ public interface KarProcessor {
 
   public void applyKarForScheduledJob(
       ScheduledJobData data, TaskInstance<ScheduledJobData> inst, ExecutionContext ctx);
+
+  /**
+   * Runs a scheduled job like {@link #applyKarForScheduledJob} but without a transaction around the
+   * whole job: each database write commits on its own, and no connection is held while the job
+   * waits on the EHR, the token endpoint or the report transport. Used when {@code
+   * ecr.submission.tracking.enabled=true}, so that the record of a submitted report is never rolled
+   * back by a later failure in the job.
+   */
+  public void applyKarForScheduledJobWithoutJobTransaction(
+      ScheduledJobData data, TaskInstance<ScheduledJobData> inst, ExecutionContext ctx);
 }

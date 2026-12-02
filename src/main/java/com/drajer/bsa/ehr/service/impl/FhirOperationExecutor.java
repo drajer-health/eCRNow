@@ -6,6 +6,7 @@ import ca.uhn.fhir.rest.client.exceptions.FhirClientConnectionException;
 import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import com.drajer.bsa.auth.AuthorizationUtils;
 import com.drajer.bsa.auth.EhrAccessTokenCache;
+import com.drajer.bsa.auth.EhrAccessTokenException;
 import com.drajer.bsa.auth.EhrTokenMetrics;
 import com.drajer.bsa.auth.EhrTokenMetrics.Outcome;
 import com.drajer.bsa.auth.EhrTokenStorageMode;
@@ -334,6 +335,12 @@ public class FhirOperationExecutor {
   private void refreshAccessToken(KarProcessingData data) {
 
     JSONObject tokenResponse = authorizationUtils.getToken(data.getHealthcareSetting());
+    if (tokenResponse == null) {
+      throw new EhrAccessTokenException(
+          "Could not obtain an EHR access token for "
+              + data.getHealthcareSetting().getFhirServerBaseURL()
+              + "; see the preceding token endpoint error");
+    }
 
     String freshAccessToken = tokenResponse.getString(ACCESS_TOKEN);
 

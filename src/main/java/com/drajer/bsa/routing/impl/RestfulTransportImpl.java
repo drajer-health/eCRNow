@@ -111,7 +111,8 @@ public class RestfulTransportImpl implements DataTransportInterface {
         }
       }
 
-      throw new RuntimeException(e.getMessage());
+      // Keep the cause so the HTTP status of the receiver's answer decides whether to retry.
+      throw new RuntimeException(e.getMessage(), e);
     }
 
     return bundleResponse;
