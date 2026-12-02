@@ -1,6 +1,7 @@
 package com.drajer.bsa.auth.impl;
 
 import com.drajer.bsa.auth.AuthorizationService;
+import com.drajer.bsa.auth.TokenEndpointHttp;
 import com.drajer.bsa.model.FhirServerDetails;
 import com.drajer.sof.model.Response;
 import com.jayway.jsonpath.JsonPath;
@@ -46,6 +47,12 @@ public class PasswordAuthorizationServiceImpl implements AuthorizationService {
   @Value("${jwks.keystore.password}")
   String password;
 
+  @Value("${ecr.ehr.token.connect-timeout-ms:15000}")
+  int tokenConnectTimeoutMillis;
+
+  @Value("${ecr.ehr.token.read-timeout-ms:120000}")
+  int tokenReadTimeoutMillis;
+
   /**
    * @param fsd The processing context which contains information such as patient, encounter
    */
@@ -70,7 +77,9 @@ public class PasswordAuthorizationServiceImpl implements AuthorizationService {
    * @throws KeyStoreException in case of invalid public/private keys
    */
   public JSONObject connectToServer(String url, FhirServerDetails fsd) throws KeyStoreException {
-    RestTemplate resTemplate = new RestTemplate();
+    RestTemplate resTemplate =
+        TokenEndpointHttp.withTimeouts(
+            new RestTemplate(), tokenConnectTimeoutMillis, tokenReadTimeoutMillis);
     String tokenEndpoint;
 
     tokenEndpoint = fsd.getTokenUrl();
@@ -99,7 +108,9 @@ public class PasswordAuthorizationServiceImpl implements AuthorizationService {
    * @return token endpoint from the server's capability statement
    */
   public String getTokenEndpoint(String url) {
-    RestTemplate resTemplate = new RestTemplate();
+    RestTemplate resTemplate =
+        TokenEndpointHttp.withTimeouts(
+            new RestTemplate(), tokenConnectTimeoutMillis, tokenReadTimeoutMillis);
     try {
       ResponseEntity<String> res =
           resTemplate.getForEntity(String.format("%s/%s", url, WELL_KNOWN), String.class);

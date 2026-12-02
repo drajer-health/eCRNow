@@ -1,6 +1,7 @@
 package com.drajer.bsa.auth.impl;
 
 import com.drajer.bsa.auth.AuthorizationService;
+import com.drajer.bsa.auth.TokenEndpointHttp;
 import com.drajer.bsa.model.FhirServerDetails;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -66,6 +67,12 @@ public class BackendAuthorizationServiceImpl implements AuthorizationService {
   @Value("${jwks.keystore.password}")
   String password;
 
+  @Value("${ecr.ehr.token.connect-timeout-ms:15000}")
+  int tokenConnectTimeoutMillis;
+
+  @Value("${ecr.ehr.token.read-timeout-ms:120000}")
+  int tokenReadTimeoutMillis;
+
   /**
    * @param url base url of ehr
    * @param fsd knowledge artifact data
@@ -74,7 +81,9 @@ public class BackendAuthorizationServiceImpl implements AuthorizationService {
    */
   public JSONObject connectToServer(String url, FhirServerDetails fsd)
       throws KeyStoreException, JsonProcessingException {
-    RestTemplate resTemplate = new RestTemplate();
+    RestTemplate resTemplate =
+        TokenEndpointHttp.withTimeouts(
+            new RestTemplate(), tokenConnectTimeoutMillis, tokenReadTimeoutMillis);
     String tokenEndpoint;
 
     ObjectMapper mapper = new ObjectMapper();
@@ -140,7 +149,9 @@ public class BackendAuthorizationServiceImpl implements AuthorizationService {
    * @return token endpoint from the server's capability statement
    */
   public String getTokenEndpoint(String url) {
-    RestTemplate resTemplate = new RestTemplate();
+    RestTemplate resTemplate =
+        TokenEndpointHttp.withTimeouts(
+            new RestTemplate(), tokenConnectTimeoutMillis, tokenReadTimeoutMillis);
     try {
       ResponseEntity<String> response =
           resTemplate.getForEntity(String.format("%s/%s", url, WELL_KNOWN), String.class);

@@ -13,6 +13,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 import java.util.List;
+import org.hibernate.Session;
 import org.hibernate.query.Query;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -158,5 +159,13 @@ public class HealthcareSettingsDaoImpl extends AbstractDao implements Healthcare
   @Override
   public void delete(HealthcareSetting healthcareSetting) {
     remove(healthcareSetting);
+  }
+
+  @Override
+  public void markReadOnly(HealthcareSetting hs) {
+    Session session = getSession();
+    if (hs != null && session.contains(hs)) {
+      session.setReadOnly(hs, true);
+    }
   }
 }

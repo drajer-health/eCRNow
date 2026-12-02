@@ -1024,4 +1024,38 @@ public class SubmitReportTest {
     data.setNotificationContext(new NotificationContext());
     return data;
   }
+
+  // ==================== PH message recorded right after submission ====================
+
+  private KarProcessingData directSubmissionData(
+      com.drajer.bsa.model.PublicHealthMessage phm,
+      DirectTransportImpl directSender,
+      KarExecutionStateService executionStateService) {
+    NotificationContext notificationContext = new NotificationContext();
+    notificationContext.setFhirServerBaseUrl("http://example.com/fhir");
+    notificationContext.setNotificationResourceType("Encounter");
+    KnowledgeArtifact kar = new KnowledgeArtifact();
+    kar.setKarId("id");
+    kar.setKarVersion("r4");
+    KarProcessingData data = new KarProcessingData();
+    data.setKar(kar);
+    data.setNotificationContext(notificationContext);
+    data.setHealthcareSetting(directHealthcareSetting());
+    data.setxRequestId("req123");
+    data.setJobType(BsaTypes.BsaJobType.IMMEDIATE_REPORTING);
+    data.setSubmittedCdaData("<ClinicalDocument></ClinicalDocument>");
+    data.setPhm(phm);
+    data.setKarExecutionStateService(executionStateService);
+    submitReport.setDirectSender(directSender);
+    ReflectionTestUtils.setField(submitReport, "ignoreTimers", false);
+    ReflectionTestUtils.setField(submitReport, "scheduler", mock(BsaScheduler.class));
+    return data;
+  }
+
+  private static HealthcareSetting directHealthcareSetting() {
+    HealthcareSetting hs = new HealthcareSetting();
+    hs.setFhirServerBaseURL("http://example.com/fhir");
+    hs.setIsDirect(true);
+    return hs;
+  }
 }

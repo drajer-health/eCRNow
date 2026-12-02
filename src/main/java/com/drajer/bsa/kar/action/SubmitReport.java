@@ -139,6 +139,7 @@ public class SubmitReport extends BsaAction {
         logger.info(" Submitting FHIR Output ");
         // by default it is FHIR Payload and validate accordingly.
         submitFhirOutput(data, actStatus, ehrService);
+
       } else if (artStatus != null && artStatus.getOutputFormat() == OutputContentType.BOTH) {
 
         logger.info(" Submitting Both CDA and FHIR Output ");
@@ -181,6 +182,8 @@ public class SubmitReport extends BsaAction {
 
       logger.info(" Finished Sending payload via Direct Transport ");
 
+      // The eICR has left eCRNow: record it now, before anything else can fail
+
       // Setup a rrCheck schedule job after a delay of 300 seconds.
       if (Boolean.FALSE.equals(ignoreTimers)) {
 
@@ -218,6 +221,8 @@ public class SubmitReport extends BsaAction {
 
       logger.info(" Submitting to restful endpoint ");
       restSubmitter.sendEicrDataUsingRestfulApi(data);
+
+      // The eICR has left eCRNow: record it now, before anything else can failed
 
     } else if (Boolean.TRUE.equals(hs.getIsXdr())) {
       logger.info(" Submitting to XDR endpoint :TO DO");

@@ -174,6 +174,39 @@ public class KarProcessorImplTest {
   }
 
   @Test
+  public void applyKarForNotification_memoryTokenStore_marksTheHealthcareSettingReadOnly() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        karProcessor, "tokenStorage", com.drajer.bsa.auth.EhrTokenStorageMode.memory());
+    NotificationContext nc = buildNotificationContext("trigger-1");
+    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
+    when(kar.getActionsForTriggerEvent("trigger-1")).thenReturn(new HashSet<>());
+    when(kar.getVersionUniqueId()).thenReturn("kar-1|1.0");
+    KarProcessingData data = buildKarProcessingData(kar, nc);
+    com.drajer.bsa.model.HealthcareSetting hs = new com.drajer.bsa.model.HealthcareSetting();
+    data.setHealthcareSetting(hs);
+
+    karProcessor.applyKarForNotification(data);
+
+    verify(hsService, times(1)).markReadOnly(hs);
+  }
+
+  @Test
+  public void applyKarForNotification_databaseTokenStore_doesNotMarkReadOnly() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        karProcessor, "tokenStorage", com.drajer.bsa.auth.EhrTokenStorageMode.database());
+    NotificationContext nc = buildNotificationContext("trigger-1");
+    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
+    when(kar.getActionsForTriggerEvent("trigger-1")).thenReturn(new HashSet<>());
+    when(kar.getVersionUniqueId()).thenReturn("kar-1|1.0");
+    KarProcessingData data = buildKarProcessingData(kar, nc);
+    data.setHealthcareSetting(new com.drajer.bsa.model.HealthcareSetting());
+
+    karProcessor.applyKarForNotification(data);
+
+    verify(hsService, never()).markReadOnly(any());
+  }
+
+  @Test
   public void applyKarForNotification_existingPhmWithTriggerStatus_setsPreviousStatus() {
     NotificationContext nc = buildNotificationContext("trigger-1");
     KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
@@ -494,6 +527,46 @@ public class KarProcessorImplTest {
   }
 
   @Test
+  public void applyKarForScheduledJob_phmAlreadyRecorded_stillSavedViaUpdate() {
+    ReflectionTestUtils.setField(karProcessor, "throttlingEnabled", Boolean.FALSE);
+
+    UUID stateId = UUID.randomUUID();
+    UUID ncId = UUID.randomUUID();
+    ScheduledJobData data = jobData(stateId, "job-1", "action-1", "throttle-ctx", null, null);
+    setUpMatchingKarStatusState(stateId, ncId, "kar-1|1.0");
+
+    NotificationContext nc = buildNotificationContext("trigger-1");
+    nc.setNotificationResourceType("Encounter");
+    nc.setNotificationData("{}");
+    when(ncService.getNotificationContext(ncId)).thenReturn(nc);
+    when(jsonParser.parseResource(anyString()))
+        .thenReturn(buildNotificationBundle(new Patient().setId("notified")));
+    when(loadManager.canExecuteJob("throttle-ctx", BsaJobType.DELAYED_REPORTING)).thenReturn(true);
+
+    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
+    when(karRepositorySystem.getById("kar-1|1.0")).thenReturn(kar);
+    BsaAction action = mock(BsaAction.class);
+    when(kar.getAction("action-1")).thenReturn(action);
+
+    // Simulate the PHM being recorded early (has an ID already).
+    PublicHealthMessage phm = new PublicHealthMessage();
+    phm.setId(UUID.randomUUID());
+    doAnswer(
+            invocation -> {
+              KarProcessingData kd = invocation.getArgument(0);
+              kd.setPhm(phm);
+              return null;
+            })
+        .when(action)
+        .process(any(KarProcessingData.class), eq(ehrInterface));
+
+    karProcessor.applyKarForScheduledJob(data, buildTaskInstance(data), buildExecutionContext(0));
+
+    // PHM always goes through saveOrUpdate on the success path.
+    verify(phDao, times(1)).saveOrUpdate(phm);
+  }
+
+  @Test
   public void applyKarForScheduledJob_throttlingEnabledAndBlocked_reschedulesJob() {
     ReflectionTestUtils.setField(karProcessor, "throttlingEnabled", Boolean.TRUE);
 
@@ -758,5 +831,116 @@ public class KarProcessorImplTest {
 
     verify(phDao, never()).saveOrUpdate(any());
     verify(ncDao, never()).saveOrUpdate(any());
+  }
+
+  // ==================== HealthcareSetting is read-only during a scheduled job
+  // ====================
+
+  private com.drajer.bsa.model.HealthcareSetting healthcareSetting(Integer id, String token) {
+    com.drajer.bsa.model.HealthcareSetting hs = new com.drajer.bsa.model.HealthcareSetting();
+    hs.setId(id);
+    hs.setEhrAccessToken(token);
+    return hs;
+  }
+
+  @Test
+  public void applyKarForScheduledJob_healthcareSettingIsMarkedReadOnly() {
+    UUID stateId = UUID.randomUUID();
+    UUID ncId = UUID.randomUUID();
+    KarExecutionState state = mock(KarExecutionState.class);
+    when(state.getNcId()).thenReturn(ncId);
+    when(state.getHsFhirServerUrl()).thenReturn("http://hs-url");
+    when(karExecutionStateService.getKarExecutionStateById(stateId)).thenReturn(state);
+    when(ncService.getNotificationContext(ncId)).thenReturn(buildNotificationContext("trigger-1"));
+    when(karRepositorySystem.getById(any())).thenReturn(mock(KnowledgeArtifact.class));
+    com.drajer.bsa.model.HealthcareSetting hs = healthcareSetting(7, "old");
+    when(hsService.getHealthcareSettingByUrl("http://hs-url")).thenReturn(hs);
+
+    ScheduledJobData data =
+        jobData(stateId, "job-1", "action-1", "req-1", BsaJobType.IMMEDIATE_REPORTING, null);
+    karProcessor.applyKarForScheduledJob(data, buildTaskInstance(data), buildExecutionContext(0));
+
+    verify(hsService).markReadOnly(hs);
+  }
+
+  // ==================== Failure after submission creates FAILED message ====================
+
+  @Test
+  public void applyKarForScheduledJob_failsAfterReportWasSent_retriesMaxed_createsFailedMessage() {
+    ReflectionTestUtils.setField(karProcessor, "timerRetries", 1);
+
+    UUID stateId = UUID.randomUUID();
+    UUID ncId = UUID.randomUUID();
+    ScheduledJobData data = jobData(stateId, "job-1", "action-1", null, null, null);
+    setUpMatchingKarStatusState(stateId, ncId, "kar-1|1.0");
+
+    NotificationContext nc = buildNotificationContext("trigger-1");
+    nc.setNotificationResourceType("Encounter");
+    nc.setNotificationData("{}");
+    when(ncService.getNotificationContext(ncId)).thenReturn(nc);
+    when(jsonParser.parseResource(anyString()))
+        .thenReturn(buildNotificationBundle(new Patient().setId("notified")));
+
+    KnowledgeArtifact kar = mock(KnowledgeArtifact.class);
+    when(karRepositorySystem.getById("kar-1|1.0")).thenReturn(kar);
+    BsaAction action = mock(BsaAction.class);
+    when(kar.getAction("action-1")).thenReturn(action);
+    doAnswer(
+            invocation -> {
+              KarProcessingData kd = invocation.getArgument(0);
+              kd.setSubmittedCdaData("<xml>cda</xml>");
+              PublicHealthMessage recorded = new PublicHealthMessage();
+              recorded.setId(UUID.randomUUID()); // recorded right after submission
+              recorded.setSubmittedVersionNumber(3);
+              kd.setPhm(recorded);
+              throw new RuntimeException("failure after the report was sent");
+            })
+        .when(action)
+        .process(any(KarProcessingData.class), eq(ehrInterface));
+
+    karProcessor.applyKarForScheduledJob(data, buildTaskInstance(data), buildExecutionContext(0));
+
+    // A FAILED message is created and saved when retries are maxed, even if PHM was already set.
+    verify(phDao, times(1)).saveOrUpdate(any());
+    verify(ncDao, times(1)).saveOrUpdate(nc);
+  }
+
+  // ==================== EHR access token storage mode ====================
+
+  private HealthcareSetting runScheduledJobLoadingHealthcareSetting() {
+    UUID stateId = UUID.randomUUID();
+    UUID ncId = UUID.randomUUID();
+    ScheduledJobData data = jobData(stateId, "job-1", null, null, null, null);
+    KarExecutionState state = mock(KarExecutionState.class);
+    when(state.getNcId()).thenReturn(ncId);
+    when(state.getHsFhirServerUrl()).thenReturn("http://hs-url");
+    when(karExecutionStateService.getKarExecutionStateById(stateId)).thenReturn(state);
+    when(ncService.getNotificationContext(ncId)).thenReturn(buildNotificationContext("trigger-1"));
+    HealthcareSetting hs = new HealthcareSetting();
+    when(hsService.getHealthcareSettingByUrl("http://hs-url")).thenReturn(hs);
+    when(karRepositorySystem.getById(any())).thenReturn(mock(KnowledgeArtifact.class));
+
+    karProcessor.applyKarForScheduledJob(data, buildTaskInstance(data), buildExecutionContext(0));
+    return hs;
+  }
+
+  @Test
+  public void scheduledJob_memoryTokenStorage_healthcareSettingMarkedReadOnly() {
+    ReflectionTestUtils.setField(
+        karProcessor, "tokenStorage", com.drajer.bsa.auth.EhrTokenStorageMode.memory());
+
+    HealthcareSetting hs = runScheduledJobLoadingHealthcareSetting();
+
+    verify(hsService, times(1)).markReadOnly(hs);
+  }
+
+  @Test
+  public void scheduledJob_databaseTokenStorage_healthcareSettingNotReadOnly_asOriginally() {
+    ReflectionTestUtils.setField(
+        karProcessor, "tokenStorage", com.drajer.bsa.auth.EhrTokenStorageMode.database());
+
+    runScheduledJobLoadingHealthcareSetting();
+
+    verify(hsService, never()).markReadOnly(any());
   }
 }

@@ -1,6 +1,7 @@
 package com.drajer.bsa.auth.impl;
 
 import com.drajer.bsa.auth.AuthorizationService;
+import com.drajer.bsa.auth.TokenEndpointHttp;
 import com.drajer.bsa.model.BsaTypes;
 import com.drajer.bsa.model.FhirServerDetails;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +12,7 @@ import org.apache.commons.text.StringEscapeUtils;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -39,6 +41,12 @@ public class AuthorizationServiceImpl implements AuthorizationService {
 
   private static final String GRANT_TYPE = "grant_type";
 
+  @Value("${ecr.ehr.token.connect-timeout-ms:15000}")
+  int tokenConnectTimeoutMillis;
+
+  @Value("${ecr.ehr.token.read-timeout-ms:120000}")
+  int tokenReadTimeoutMillis;
+
   @Override
   public JSONObject getAuthorizationToken(FhirServerDetails fsd) {
 
@@ -60,7 +68,9 @@ public class AuthorizationServiceImpl implements AuthorizationService {
             " System Launch/Multi-tenant System Launch authorization is configured for EHR {}",
             StringEscapeUtils.escapeJava(fsd.getAuthType()));
 
-        RestTemplate resTemplate = new RestTemplate();
+        RestTemplate resTemplate =
+            TokenEndpointHttp.withTimeouts(
+                new RestTemplate(), tokenConnectTimeoutMillis, tokenReadTimeoutMillis);
         HttpHeaders headers = new HttpHeaders();
 
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);

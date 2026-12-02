@@ -1132,6 +1132,9 @@ public class CdaGeneratorConstants {
       "http://hl7.org/fhir/us/odh/StructureDefinition/odh-isCurrentJob-extension";
   public static final String GestationalAgeEstimatedValueset = "2.16.840.1.113883.11.20.9.82";
 
+  // CDA UnitsOfMeasureCaseSensitive value set, used for doseQuantity/@unit (issue #1167)
+  public static final String UnitsOfMeasureCaseSensitiveValueset = "2.16.840.1.113883.1.11.12839";
+
   // CDA eICR versions supported
   public static final String CDA_EICR_VERSION_R11 = "CDA_R11";
   public static final String CDA_EICR_VERSION_R31 = "CDA_R31";
@@ -1167,6 +1170,9 @@ public class CdaGeneratorConstants {
   private static HashMap<String, HashMap<String, String>> fhirToCdaTerminologyMap = new HashMap<>();
 
   private static HashMap<String, HashSet<String>> valueSetToCodes = new HashMap<>();
+
+  // UnitsOfMeasureCaseSensitive display (lower case) to UCUM code, e.g. "milligram" -> "mg"
+  private static HashMap<String, String> ucumDisplayToCode = new HashMap<>();
 
   // Map to hold OID to Name
   private static HashMap<String, String> oidNameMap = new HashMap<>();
@@ -1266,9 +1272,47 @@ public class CdaGeneratorConstants {
             });
       }
 
+      loadUnitsOfMeasureCaseSensitiveValueset();
+
     } catch (IOException ex) {
       logger.error("Error while loading OID to URI from properties files", ex);
     }
+  }
+
+  private static void loadUnitsOfMeasureCaseSensitiveValueset() throws IOException {
+    try (InputStream ucumFile =
+        CdaGeneratorConstants.class
+            .getClassLoader()
+            .getResourceAsStream("UnitsOfMeasureCaseSensitiveValueset.properties")) {
+      if (ucumFile == null) {
+        logger.error("UnitsOfMeasureCaseSensitiveValueset.properties not found");
+        return;
+      }
+      Properties ucumProps = new Properties();
+      ucumProps.load(ucumFile);
+
+      HashSet<String> codes = new HashSet<>();
+      // Sorted so that a display shared by two codes always maps to the same code.
+      new java.util.TreeMap<>(ucumProps)
+          .forEach(
+              (key, value) -> {
+                String code = ((String) key).trim();
+                codes.add(code);
+                ucumDisplayToCode.putIfAbsent(((String) value).trim().toLowerCase(), code);
+              });
+      valueSetToCodes.put(UnitsOfMeasureCaseSensitiveValueset, codes);
+    }
+  }
+
+  /**
+   * @param display unit display text, e.g. "milligram"
+   * @return the UnitsOfMeasureCaseSensitive code with that display, e.g. "mg", or null
+   */
+  public static String getUcumCodeForDisplay(String display) {
+    if (display == null) {
+      return null;
+    }
+    return ucumDisplayToCode.get(display.trim().toLowerCase());
   }
 
   public static Boolean isCodePresentInValueSet(String valueset, String code) {

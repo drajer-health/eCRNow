@@ -26,6 +26,17 @@ public class CdaEncounterGenerator {
 
   private CdaEncounterGenerator() {}
 
+  // eICR Encounter Activity (V3), CONF:1198-32177 / 32377: sdtc:dischargeDispositionCode SHOULD be
+  // from NUBC UB-04 FL17 Patient Status, else from HL7 Discharge Disposition (v2 table 0112).
+  static final String NUBC_DISCHARGE_STATUS_OID = "2.16.840.1.113883.6.301.5";
+  static final String HL7_DISCHARGE_DISPOSITION_OID = "2.16.840.1.113883.12.112";
+  // FHIR URL of NUBC Patient Discharge Status in US Core 6.0.0 / 6.1.0
+  static final String NUBC_DISCHARGE_STATUS_URL = "http://www.nubc.org/patient-discharge";
+  // "Unknown / not available" codings: never written as a code; nullFlavor NI is used instead.
+  static final String V3_NULL_FLAVOR_URL = "http://terminology.hl7.org/CodeSystem/v3-NullFlavor";
+  static final String DATA_ABSENT_REASON_URL =
+      "http://terminology.hl7.org/CodeSystem/data-absent-reason";
+
   public static String generateEncounterSection(
       R4FhirData data, LaunchDetails details, String version) {
 
@@ -157,14 +168,18 @@ public class CdaEncounterGenerator {
       if (encounter.getHospitalization() != null
           && encounter.getHospitalization().getDischargeDisposition() != null) {
 
-        List<CodeableConcept> dds = new ArrayList<>();
-        dds.add(encounter.getHospitalization().getDischargeDisposition());
+        List<CodeableConcept> dischargeDispositions = new ArrayList<>();
+        CodeableConcept dischargeDisposition =
+            getDischargeDispositionForCda(encounter.getHospitalization().getDischargeDisposition());
+        dischargeDispositions.add(dischargeDisposition);
 
-        String ddxml =
+        String dischargeDispositionXml =
             CdaFhirUtilities.getCodeableConceptXml(
-                dds, CdaGeneratorConstants.SDTC_DISCHARGE_DISPOSITION, false);
+                dischargeDispositions, CdaGeneratorConstants.SDTC_DISCHARGE_DISPOSITION, false);
 
-        if (ddxml != null && !ddxml.isEmpty()) sb.append(ddxml);
+        if (StringUtils.isNotBlank(dischargeDispositionXml)) {
+          sb.append(dischargeDispositionXml);
+        }
       }
 
       String encDiagXml = generateEncounterDiagnosisXml(data, details);
@@ -590,5 +605,81 @@ public class CdaEncounterGenerator {
       R4FhirData data, LaunchDetails details, String version) {
     // TODO Auto-generated method stub
     return null;
+  }
+
+  /**
+   * A copy of the discharge disposition with its codings ordered for the eICR: the NUBC coding
+   * first, then HL7 Discharge Disposition, then the others in their original order. The first
+   * coding becomes sdtc:dischargeDispositionCode/@code and the others become translations. Codings
+   * without a system or code, and null-flavor / data-absent-reason codings, are left out, so a
+   * missing or unknown discharge disposition is written as nullFlavor="NI". The Encounter itself is
+   * not changed.
+   */
+  static CodeableConcept getDischargeDispositionForCda(CodeableConcept dischargeDisposition) {
+
+    if (dischargeDisposition == null) {
+      return new CodeableConcept();
+    }
+
+    CodeableConcept orderedDischargeDisposition = dischargeDisposition.copy();
+    if (!orderedDischargeDisposition.hasCoding()) {
+      return orderedDischargeDisposition;
+    }
+
+    try {
+      return orderCodingsForCda(orderedDischargeDisposition);
+    } catch (RuntimeException e) {
+      // Ordering is best effort: on any unexpected data the codings are kept as received.
+      logger.warn(
+          "Unable to order Encounter dischargeDisposition codings; using them as received: {}",
+          e.getMessage());
+      return dischargeDisposition.copy();
+    }
+  }
+
+  private static CodeableConcept orderCodingsForCda(CodeableConcept orderedDischargeDisposition) {
+
+    List<Coding> nubcCodings = new ArrayList<>();
+    List<Coding> hl7DischargeCodings = new ArrayList<>();
+    List<Coding> otherCodings = new ArrayList<>();
+
+    for (Coding coding : orderedDischargeDisposition.getCoding()) {
+      // Missing or "unknown" codings are not written: without a usable code the eICR gets
+      // sdtc:dischargeDispositionCode nullFlavor="NI".
+      if (coding == null
+          || !coding.hasSystem()
+          || !coding.hasCode()
+          || V3_NULL_FLAVOR_URL.equals(coding.getSystem().trim())
+          || DATA_ABSENT_REASON_URL.equals(coding.getSystem().trim())) {
+        continue;
+      }
+
+      String codeSystemOid =
+          CdaGeneratorConstants.getCodeSystemFromUrl(coding.getSystem().trim()).getValue0();
+
+      if (NUBC_DISCHARGE_STATUS_OID.equals(codeSystemOid)) {
+        nubcCodings.add(coding);
+      } else if (HL7_DISCHARGE_DISPOSITION_OID.equals(codeSystemOid)) {
+        hl7DischargeCodings.add(coding);
+      } else {
+        otherCodings.add(coding);
+        if (StringUtils.isBlank(codeSystemOid)) {
+          // Not written to the eICR: the code system URL has no OID mapping.
+          logger.warn(
+              "Encounter dischargeDisposition code '{}' with system '{}' is not written to the"
+                  + " eICR: the code system is not recognised. For NUBC use {}",
+              coding.getCode(),
+              coding.getSystem(),
+              NUBC_DISCHARGE_STATUS_URL);
+        }
+      }
+    }
+
+    List<Coding> orderedCodings = new ArrayList<>(nubcCodings);
+    orderedCodings.addAll(hl7DischargeCodings);
+    orderedCodings.addAll(otherCodings);
+    orderedDischargeDisposition.setCoding(orderedCodings);
+
+    return orderedDischargeDisposition;
   }
 }

@@ -54,4 +54,11 @@ public interface HealthcareSettingsService {
    * @param healthcareSetting The HealthcareSetting to be deleted.
    */
   void delete(HealthcareSetting healthcareSetting);
+
+  /**
+   * Marks the HealthcareSetting read-only in the current Hibernate session, so that in-memory
+   * changes (such as a provider id taken from an EHR token response) are never written as part of
+   * the current transaction.
+   */
+  void markReadOnly(HealthcareSetting hs);
 }
