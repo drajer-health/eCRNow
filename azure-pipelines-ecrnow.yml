@@ -1,7 +1,7 @@
 trigger:
   branches:
     include:
-      - 4.0.4
+      - ecrnow-ph_messages_fixes
 pr: none
 
 variables:
