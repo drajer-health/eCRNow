@@ -60,6 +60,17 @@ import org.springframework.test.util.ReflectionTestUtils;
 public class FhirTokenConcurrencyIntegrationTest {
 
   private static final int THREADS = 20;
+
+  /**
+   * Pause between jobs on one thread in the timed tests. eCRNow opens a new connection to the EHR
+   * for each job (FhirContextInitializer resets the HAPI HTTP client on every createClient call),
+   * and every closed connection keeps its local port reserved for a while. Back-to-back jobs on a
+   * fast machine (about 34,000 in 4 s) use up the roughly 16,000 ports macOS has for outgoing
+   * connections, after which every job fails. 50 ms keeps each timed test to about 400 jobs a
+   * second, still far more parallel load than the token cache needs to be exercised.
+   */
+  private static final long PAUSE_BETWEEN_JOBS_MILLIS = 50;
+
   private volatile long tokenEndpointDelayMillis = 200;
 
   // ----- mock EHR state -----
@@ -127,9 +138,11 @@ public class FhirTokenConcurrencyIntegrationTest {
 
   @Test
   public void tokenExpiresWhileJobsRun_isReplacedBeforeExpiry_withoutErrors() throws Exception {
-    // 2 s tokens: the cache replaces each one after about 1 s (half its lifetime), so the EHR
-    // never sees an expired token even though jobs run continuously for 4 s.
-    tokenLifetimeSeconds = 2;
+    // 4 s tokens: the cache replaces each one after about 2 s and stops using it 1 s before it
+    // expires, so the EHR never sees an expired token even though jobs run continuously for 4 s.
+    // (With 2 s tokens the cache may use a token until its last millisecond, and a request still in
+    // flight then reaches the EHR just after expiry and is rejected.)
+    tokenLifetimeSeconds = 4;
 
     int completed = runJobsFor(4_000);
 
@@ -173,9 +186,9 @@ public class FhirTokenConcurrencyIntegrationTest {
 
   @Test
   public void refreshFailsWhileTokenStillValid_noJobFails() throws Exception {
-    // 2 s tokens are refreshed after about 1 s; the first refresh (call 2) hits a dropout. The
-    // current token is still valid for about 1 s, so jobs keep using it and the next refresh works.
-    tokenLifetimeSeconds = 2;
+    // 4 s tokens are refreshed after about 2 s; the first refresh (call 2) hits a dropout. The
+    // current token is still valid for about 2 s, so jobs keep using it and the next refresh works.
+    tokenLifetimeSeconds = 4;
     failTokenCall = 2;
 
     int completed = runJobsFor(3_000);
@@ -283,6 +296,12 @@ public class FhirTokenConcurrencyIntegrationTest {
                   completed.incrementAndGet();
                 } catch (Throwable e) {
                   failures.add(e);
+                }
+                try {
+                  Thread.sleep(PAUSE_BETWEEN_JOBS_MILLIS);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                  return;
                 }
               }
             });

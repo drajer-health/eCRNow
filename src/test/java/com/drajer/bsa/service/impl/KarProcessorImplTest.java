@@ -96,7 +96,7 @@ public class KarProcessorImplTest {
     ReflectionTestUtils.setField(karProcessor, "tokenRefreshThreshold", 25);
 
     // Default: no prior public health message found, unless a test overrides it.
-    when(phDao.getPublicHealthMessage(anyMap())).thenReturn(new java.util.ArrayList<>());
+    when(phDao.getSubmittedPublicHealthMessages(anyMap())).thenReturn(new java.util.ArrayList<>());
   }
 
   // ==================== helpers ====================
@@ -216,7 +216,7 @@ public class KarProcessorImplTest {
 
     PublicHealthMessage priorPhm = new PublicHealthMessage();
     priorPhm.setTriggerMatchStatus("{}");
-    when(phDao.getPublicHealthMessage(anyMap())).thenReturn(List.of(priorPhm));
+    when(phDao.getSubmittedPublicHealthMessages(anyMap())).thenReturn(List.of(priorPhm));
 
     KarProcessingData data = buildKarProcessingData(kar, nc);
 
@@ -235,7 +235,7 @@ public class KarProcessorImplTest {
 
     PublicHealthMessage priorPhm = new PublicHealthMessage();
     // triggerMatchStatus intentionally left null.
-    when(phDao.getPublicHealthMessage(anyMap())).thenReturn(List.of(priorPhm));
+    when(phDao.getSubmittedPublicHealthMessages(anyMap())).thenReturn(List.of(priorPhm));
 
     KarProcessingData data = buildKarProcessingData(kar, nc);
 
@@ -463,7 +463,7 @@ public class KarProcessorImplTest {
     // A prior Phm with a trigger match status is carried into kd.
     PublicHealthMessage priorPhm = new PublicHealthMessage();
     priorPhm.setTriggerMatchStatus("{}");
-    when(phDao.getPublicHealthMessage(anyMap())).thenReturn(List.of(priorPhm));
+    when(phDao.getSubmittedPublicHealthMessages(anyMap())).thenReturn(List.of(priorPhm));
 
     karProcessor.applyKarForScheduledJob(data, buildTaskInstance(data), buildExecutionContext(0));
 

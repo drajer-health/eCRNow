@@ -450,8 +450,9 @@ public class KarProcessorImpl implements KarProcessor {
         PublicHealthMessagesDaoImpl.KAR_UNIQUE_ID,
         (data != null && data.getKar() != null) ? data.getKar().getVersionUniqueId() : null);
 
-    searchParams.put(PublicHealthMessagesDaoImpl.SUBMISSION_MESSAGE_STATUS, "FAILED");
-    List<PublicHealthMessage> messages = phDao.getPublicHealthMessage(searchParams);
+    // Only submitted messages (SUBMITTED, SUCCESS) or older ones without a status (null or
+    // empty); IN_PROGRESS and FAILED messages are not used as the previous message.
+    List<PublicHealthMessage> messages = phDao.getSubmittedPublicHealthMessages(searchParams);
 
     if (messages != null && !messages.isEmpty()) return messages.get(0);
     else return null;

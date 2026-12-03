@@ -35,9 +35,22 @@ public class HibernateConfiguration {
     return sessionFactory;
   }
 
+  /**
+   * Connection pool metrics: logs pool usage every {@code ecr.db.pool.metrics.log-interval-seconds}
+   * (default 60, 0 disables the log line) and backs {@code GET /api/metrics/db-pool}. A hold longer
+   * than {@code ecr.db.pool.metrics.long-hold-millis} (default 60000) is counted as a long hold.
+   */
+  @Bean(destroyMethod = "close")
+  public DbPoolMetrics dbPoolMetrics() {
+    return new DbPoolMetrics(
+        environment.getProperty("ecr.db.pool.metrics.log-interval-seconds", Long.class, 60L),
+        environment.getProperty("ecr.db.pool.metrics.long-hold-millis", Long.class, 60000L));
+  }
+
   @Bean
   public DataSource dataSource() {
     HikariDataSource dataSource = new HikariDataSource();
+    dataSource.setPoolName(environment.getProperty("hikari.pool_name", "ecrnow-db"));
     dataSource.setUsername(environment.getRequiredProperty("jdbc.username"));
     dataSource.setPassword(environment.getRequiredProperty("jdbc.password"));
     dataSource.setJdbcUrl(environment.getRequiredProperty("jdbc.url"));
@@ -54,6 +67,18 @@ public class HibernateConfiguration {
         Integer.parseInt(environment.getRequiredProperty("hikari.minimum_idle")));
     dataSource.setValidationTimeout(
         Integer.parseInt(environment.getRequiredProperty("hikari.validation_timeout")));
+    dataSource.setLeakDetectionThreshold(
+        environment.getProperty("hikari.leak_detection_threshold", Long.class, 0L));
+
+    if (environment.getProperty("ecr.db.pool.metrics.enabled", Boolean.class, true)) {
+      DbPoolMetrics metrics = dbPoolMetrics();
+      dataSource.setMetricsTrackerFactory(metrics);
+      metrics.bind(
+          dataSource.getPoolName(),
+          dataSource.getMaximumPoolSize(),
+          dataSource::getHikariPoolMXBean);
+      metrics.start();
+    }
     return dataSource;
   }
 

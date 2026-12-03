@@ -147,6 +147,33 @@ public class PublicHealthMessagesDaoImpl extends AbstractDao implements PublicHe
   }
 
   @Override
+  public List<PublicHealthMessage> getSubmittedPublicHealthMessages(
+      Map<String, String> searchParams) {
+
+    try (EntityManager em = getSession().getEntityManagerFactory().createEntityManager()) {
+      CriteriaBuilder cb = em.getCriteriaBuilder();
+      CriteriaQuery<PublicHealthMessage> cq = cb.createQuery(PublicHealthMessage.class);
+      Root<PublicHealthMessage> root = cq.from(PublicHealthMessage.class);
+      List<Predicate> predicates = preparePredicate(cb, root, searchParams);
+
+      // Submitted messages, plus older messages saved before a status was recorded.
+      Path<String> statusPath = root.get(SUBMISSION_MESSAGE_STATUS);
+      predicates.add(
+          cb.or(
+              cb.isNull(statusPath),
+              cb.equal(statusPath, ""),
+              cb.upper(statusPath).in(SubmissionTracker.SUBMITTED, SubmissionTracker.SUCCESS)));
+
+      cq.where(cb.and(predicates.toArray(new Predicate[0])));
+      cq.orderBy(cb.desc(root.get(SUBMITTED_VERSION_NUMBER)));
+
+      Query<PublicHealthMessage> q = getSession().createQuery(cq);
+
+      return q.getResultList();
+    }
+  }
+
+  @Override
   public List<PublicHealthMessage> getByXRequestId(String xRequestId) {
 
     try (EntityManager em = getSession().getEntityManagerFactory().createEntityManager()) {

@@ -337,6 +337,46 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_phm_v2_active_submission
 
 Changes take effect after the instances are restarted. Set `ecr.submission.tracking.enabled=false` to return to the original behaviour.
 
+## Database Connection Pool Metrics
+
+eCRNow records how the database connection pool is used, so you can see how many connections the scheduled jobs and API calls actually take. Hikari reports every connection borrow, return and timeout, so the numbers are exact. No Actuator or Micrometer is needed.
+
+Every `ecr.db.pool.metrics.log-interval-seconds` (default `60`) each instance logs one line:
+
+```
+DB pool [ecrnow-db] now: active=2 idle=4 total=6 max=11 waiting=0 | last 60s: borrows=812 timeouts=0 peakActive=4 peakWaiting=0 maxWaitMs=3 avgWaitMs=0 maxHoldMs=41 avgHoldMs=2 longHolds=0
+```
+
+The line is logged at WARN when a thread waited for a connection, a borrow timed out or every connection was in use; otherwise at INFO.
+
+| Field | Meaning |
+|---|---|
+| `active`, `idle`, `total`, `max`, `waiting` | Pool state at the moment of logging |
+| `borrows` | Connections taken from the pool in the interval |
+| `timeouts` | Borrows that failed after `hikari.connection_timeout` ("Connection is not available") |
+| `peakActive` | Most connections in use at the same time |
+| `peakWaiting` | Most threads waiting for a connection at the same time |
+| `maxWaitMs`, `avgWaitMs` | Time taken to get a connection |
+| `maxHoldMs`, `avgHoldMs` | Time a connection was held before being returned |
+| `longHolds` | Connections held longer than `ecr.db.pool.metrics.long-hold-millis` (default `60000`) |
+
+`GET /api/metrics/db-pool` returns the same data for the instance that serves the request: the live state (`now`), the last logged interval (`lastWindow`) and totals since start (`sinceStart`).
+
+How to read it:
+
+- With submission tracking enabled, `maxHoldMs` should stay in milliseconds, because jobs hold a connection only for each short write. Holds in seconds or minutes mean a connection is held across EHR or transport calls.
+- `peakActive` close to `max`, `peakWaiting` above `0` or any `timeouts` mean the pool is too small for the load: lower `db-scheduler.threads` or raise `hikari.maximum_pool_size`, keeping pool size × instances below the Postgres `max_connections`.
+
+| Property | Default | Purpose |
+|---|---|---|
+| `ecr.db.pool.metrics.enabled` | `true` | Records pool metrics |
+| `ecr.db.pool.metrics.log-interval-seconds` | `60` | Interval of the log line; `0` disables the line but keeps the endpoint |
+| `ecr.db.pool.metrics.long-hold-millis` | `60000` | Hold time counted as a long hold |
+| `hikari.pool_name` | `ecrnow-db` | Pool name in the logs |
+| `hikari.leak_detection_threshold` | `0` | Logs a stack trace for a connection held longer than this (ms); `0` disables it |
+
+Changes take effect after the instances are restarted.
+
 ---
 # 3. eCRNow-UI Project and its relationship to eCRNow:
 The eCRNow-UI project and application is used to configure the eCRNow App. Although the UI is not mandatory to be used, it is preferrable as it makes it easier to configure the eCRNow App. The eCRNow-UI repository can be found here: https://github.com/drajer-health/eCRNow-UI. The instructions to build, deploy and start the eCRNow-UI is present in the eCRNow-UI project. The eCRNow App Configuration Guide is present in the eCRNow App documents folder which contains the instructions on how to configure the eCRNow App.

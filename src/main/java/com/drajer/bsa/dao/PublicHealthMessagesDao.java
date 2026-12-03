@@ -33,6 +33,13 @@ public interface PublicHealthMessagesDao {
 
   List<PublicHealthMessage> getPublicHealthMessage(Map<String, String> searchParams);
 
+  /**
+   * Returns the messages matching the search parameters that were submitted: status SUBMITTED or
+   * SUCCESS, or no status (null or empty, messages saved before submission statuses were recorded).
+   * IN_PROGRESS and FAILED messages are not returned. Highest version first.
+   */
+  List<PublicHealthMessage> getSubmittedPublicHealthMessages(Map<String, String> searchParams);
+
   List<PublicHealthMessage> getByXRequestId(String xRequestId);
 
   PublicHealthMessage getBySubmittedMessageId(String messageId);

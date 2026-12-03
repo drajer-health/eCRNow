@@ -452,4 +452,38 @@ public class PublicHealthMessagesDaoImplTest {
     assertNotNull(predicates);
     assertEquals(0, predicates.size());
   }
+
+  @Test
+  public void getSubmittedPublicHealthMessages_filtersOnSubmittedOrNoStatus() {
+    Map<String, String> searchParams = new HashMap<>();
+    searchParams.put("patientId", "p1");
+    List<PublicHealthMessage> expectedList = List.of(new PublicHealthMessage());
+
+    Session session = mock(Session.class);
+    EntityManagerFactory emf = mock(EntityManagerFactory.class);
+    EntityManager em = mock(EntityManager.class);
+    CriteriaBuilder cb = mock(CriteriaBuilder.class, RETURNS_DEEP_STUBS);
+    CriteriaQuery<PublicHealthMessage> cq = mock(CriteriaQuery.class);
+    Root<PublicHealthMessage> root = mock(Root.class, RETURNS_DEEP_STUBS);
+    Query<PublicHealthMessage> query = mock(Query.class);
+
+    when(sessionFactory.getCurrentSession()).thenReturn(session);
+    when(session.getEntityManagerFactory()).thenReturn(emf);
+    when(emf.createEntityManager()).thenReturn(em);
+    when(em.getCriteriaBuilder()).thenReturn(cb);
+    when(cb.createQuery(PublicHealthMessage.class)).thenReturn(cq);
+    when(cq.from(PublicHealthMessage.class)).thenReturn(root);
+    when(session.createQuery(cq)).thenReturn(query);
+    when(query.getResultList()).thenReturn(expectedList);
+
+    List<PublicHealthMessage> result =
+        publicHealthMessagesDao.getSubmittedPublicHealthMessages(searchParams);
+
+    assertEquals(expectedList, result);
+    // status is null, empty, or SUBMITTED / SUCCESS
+    verify(cb).isNull(any());
+    verify(cb).equal(any(), eq(""));
+    verify(cb.upper(any())).in("SUBMITTED", "SUCCESS");
+    verify(cq).orderBy(any(jakarta.persistence.criteria.Order.class));
+  }
 }
