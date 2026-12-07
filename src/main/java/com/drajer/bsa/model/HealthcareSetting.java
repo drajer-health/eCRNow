@@ -216,6 +216,14 @@ public class HealthcareSetting implements FhirServerDetails {
   @Column(name = "response_rest_api_url", nullable = true)
   private String handOffResponseToRestApi;
 
+  /**
+   * The "No Action" response option: responses are neither stored as a DocumentReference nor sent
+   * to a REST API. Null when not set.
+   */
+  @Column(name = "no_action", nullable = true)
+  @Convert(converter = org.hibernate.type.NumericBooleanConverter.class)
+  private Boolean noAction;
+
   /*
    * The Assigning Authority ID (OID) that would be used to create the CDA documents.
    */
@@ -371,6 +379,22 @@ public class HealthcareSetting implements FhirServerDetails {
   @Column(name = "smtp_ssl_enabled", nullable = true)
   @Convert(converter = org.hibernate.type.NumericBooleanConverter.class)
   private Boolean smtpSslEnabled = false;
+
+  /**
+   * IMAP authentication setting entered in the UI for reading responses from the HISP. Null when
+   * not set. Stored only: the IMAP connection still uses the application property mail.imap.auth.
+   */
+  @Column(name = "imap_auth_enabled", nullable = true)
+  @Convert(converter = org.hibernate.type.NumericBooleanConverter.class)
+  private Boolean imapAuthEnabled;
+
+  /**
+   * IMAP SSL setting entered in the UI for reading responses from the HISP. Null when not set.
+   * Stored only: the IMAP connection still uses the application property mail.imap.ssl.enable.
+   */
+  @Column(name = "imap_ssl_enabled", nullable = true)
+  @Convert(converter = org.hibernate.type.NumericBooleanConverter.class)
+  private Boolean imapSslEnabled;
 
   /** This attribute represents the last time when the object was updated. */
   @Column(name = "last_updated_ts", nullable = false)
@@ -919,5 +943,29 @@ public class HealthcareSetting implements FhirServerDetails {
 
   public void setSmtpSslEnabled(Boolean smtpSslEnabled) {
     this.smtpSslEnabled = smtpSslEnabled;
+  }
+
+  public Boolean getImapAuthEnabled() {
+    return imapAuthEnabled;
+  }
+
+  public void setImapAuthEnabled(Boolean imapAuthEnabled) {
+    this.imapAuthEnabled = imapAuthEnabled;
+  }
+
+  public Boolean getNoAction() {
+    return noAction;
+  }
+
+  public void setNoAction(Boolean noAction) {
+    this.noAction = noAction;
+  }
+
+  public Boolean getImapSslEnabled() {
+    return imapSslEnabled;
+  }
+
+  public void setImapSslEnabled(Boolean imapSslEnabled) {
+    this.imapSslEnabled = imapSslEnabled;
   }
 }

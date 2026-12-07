@@ -119,6 +119,9 @@ BEGIN TRY
                 direct_endpoint_cert_alias VARCHAR(8000) NULL,
                 smtp_auth_enabled INT DEFAULT 0,
                 smtp_ssl_enabled INT DEFAULT 0,
+                imap_auth_enabled INT NULL,
+                imap_ssl_enabled INT NULL,
+                no_action INT NULL,
                 last_updated_ts datetime2(6) NOT NULL DEFAULT GETDATE()
 
             );

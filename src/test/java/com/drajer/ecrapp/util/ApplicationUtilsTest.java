@@ -607,4 +607,28 @@ public class ApplicationUtilsTest {
             ApplicationUtils.handleException(
                 new ObjectDeletedException("deleted", 1, "Entity"), "message", LogLevel.ERROR));
   }
+
+  private static Instant todayUtcAt(int hour, int minute) {
+    return java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        .atTime(hour, minute)
+        .toInstant(java.time.ZoneOffset.UTC);
+  }
+
+  @Test
+  public void testCalculateNewTimeForTimer_EndMinuteZero() {
+    // Off hours 18:00-08:00 (14 h), busy hours 10 h. At 12:00, 4 h into the busy period, the
+    // timer moves 4 h x 14/10 = 336 min into the off hours: 18:00 + 336 min = 23:36.
+    Instant result =
+        ApplicationUtils.calculateNewTimeForTimer(18, 0, 8, 0, "UTC", null, todayUtcAt(12, 0));
+    assertEquals(todayUtcAt(23, 36), result);
+  }
+
+  @Test
+  public void testCalculateNewTimeForTimer_StartMinuteIsKept() {
+    // Off hours 18:15-08:00 (825 min), busy hours 615 min. At 12:00 (240 min into the busy
+    // period) the timer moves 240 x 825 / 615 = 321 min after 18:15, which is 23:36.
+    Instant result =
+        ApplicationUtils.calculateNewTimeForTimer(18, 15, 8, 0, "UTC", null, todayUtcAt(12, 0));
+    assertEquals(todayUtcAt(23, 36), result);
+  }
 }

@@ -1,7 +1,6 @@
 package com.drajer.bsa.controller;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.never;
@@ -243,7 +242,10 @@ public class HealthcareSettingsControllerTest {
 
     ResponseEntity<Object> response = healthcareSettingsController.updateHealthcareSettings(hs);
 
-    assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+    assertEquals(
+        Map.of("status", "error", "message", "FHIR Server URL is already registered to another Healthcare Setting."),
+        response.getBody());
   }
 
   @Test
@@ -302,7 +304,10 @@ public class HealthcareSettingsControllerTest {
 
     ResponseEntity<Object> response = healthcareSettingsController.createHealthcareSettings(hs);
 
-    assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+    assertEquals(
+        Map.of("status", "error", "message", "FHIR Server URL is already registered, suggest modifying the existing record."),
+        response.getBody());
   }
 
   @Test
@@ -631,22 +636,30 @@ public class HealthcareSettingsControllerTest {
   }
 
   /**
-   * Known bug in HealthcareSettingsController.createHealthcareSettings: when tokenUrl is null it
-   * calls hsd.getFhirServerBaseURL() inside "if (hsd == null)", so it always throws a
-   * NullPointerException and nothing is saved (it should use hsDetails). Until the main class is
-   * fixed, this test pins the current behaviour and covers the tokenUrl == null branch.
+   * Without a token URL the token endpoint is read from the server's metadata. This used to throw a
+   * NullPointerException (it read the URL from the existing setting, which is null here).
    */
   @Test
-  public void createHealthcareSettings_withoutTokenUrl_currentlyThrowsNullPointer() {
+  public void createHealthcareSettings_withoutTokenUrl_readsMetadataAndSaves() {
     HealthcareSetting hs =
         TestUtils.readFileContents(
             HEALTHCARE_SETTING_JSON, new TypeReference<HealthcareSetting>() {});
     hs.setTokenUrl(null);
 
-    assertThrows(
-        NullPointerException.class,
-        () -> healthcareSettingsController.createHealthcareSettings(hs));
+    ResponseEntity<Object> response = healthcareSettingsController.createHealthcareSettings(hs);
 
-    verify(healthcareSettingsService, never()).saveOrUpdate(any());
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    verify(authorization).getMetadata(hs.getFhirServerBaseURL() + "/metadata");
+    verify(healthcareSettingsService).saveOrUpdate(hs);
+  }
+
+  @Test
+  public void createHealthcareSettings_missingUrl_returnsReadableBadRequest() {
+    ResponseEntity<Object> response =
+        healthcareSettingsController.createHealthcareSettings(new HealthcareSetting());
+
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    assertEquals(
+        Map.of("status", "error", "message", "FHIR Server URL is required"), response.getBody());
   }
 }

@@ -360,9 +360,8 @@ public class ApplicationUtils {
         totalHours = (24 - lowHours) + highHours;
       }
 
-      if (lowMin != 0) lowMin = 60 - lowMin;
-      else lowMin = 0;
-
+      // Off hours run from lowHours:lowMin to highHours:highMin, so the minutes are subtracted
+      // at the start and added at the end. (A start minute of 15 used to become 45.)
       int totalOffHourMin = (totalHours * 60) - lowMin + highMin;
       int totalBusyHourMin = (24 * 60) - totalOffHourMin;
 
@@ -372,8 +371,12 @@ public class ApplicationUtils {
       Calendar offHoursStartTime = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
       offHoursStartTime.set(Calendar.HOUR_OF_DAY, lowHours);
       offHoursStartTime.set(Calendar.MINUTE, lowMin);
+      offHoursStartTime.set(Calendar.SECOND, 0);
+      offHoursStartTime.set(Calendar.MILLISECOND, 0);
 
       Calendar offHoursEndTime = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+      offHoursEndTime.set(Calendar.SECOND, 0);
+      offHoursEndTime.set(Calendar.MILLISECOND, 0);
 
       if (highHours < lowHours) {
 

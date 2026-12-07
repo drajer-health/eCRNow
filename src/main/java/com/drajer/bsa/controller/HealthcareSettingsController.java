@@ -6,6 +6,7 @@ import com.drajer.bsa.service.HealthcareSettingsService;
 import com.drajer.sof.utils.Authorization;
 import com.microsoft.sqlserver.jdbc.StringUtils;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
@@ -74,10 +75,7 @@ public class HealthcareSettingsController {
   public ResponseEntity<Object> createHealthcareSettings(@RequestBody HealthcareSetting hsDetails) {
 
     if (hsDetails == null || StringUtils.isEmpty(hsDetails.getFhirServerBaseURL())) {
-      JSONObject responseObject = new JSONObject();
-      responseObject.put("status", "error");
-      responseObject.put("message", "FHIR Server URL is required");
-      return new ResponseEntity<>(responseObject, HttpStatus.BAD_REQUEST);
+      return errorResponse("FHIR Server URL is required", HttpStatus.BAD_REQUEST);
     }
 
     HealthcareSetting hsd =
@@ -88,7 +86,8 @@ public class HealthcareSettingsController {
       logger.info("Healthcare Setting does not exist, Saving the Healthcare Settings");
 
       if (hsDetails.getTokenUrl() == null) {
-        JSONObject object = authorization.getMetadata(hsd.getFhirServerBaseURL() + "/metadata");
+        JSONObject object =
+            authorization.getMetadata(hsDetails.getFhirServerBaseURL() + "/metadata");
         if (object != null) {
           logger.info("Reading Metadata information");
           JSONObject security = (JSONObject) object.getJSONArray("rest").get(0);
@@ -123,12 +122,9 @@ public class HealthcareSettingsController {
 
       logger.error("FHIR Server URL is already registered, suggest modifying the existing record.");
 
-      JSONObject responseObject = new JSONObject();
-      responseObject.put("status", "error");
-      responseObject.put(
-          "message",
-          "FHIR Server URL is already registered, suggest modifying the existing record. is already registered");
-      return new ResponseEntity<>(responseObject, HttpStatus.INTERNAL_SERVER_ERROR);
+      return errorResponse(
+          "FHIR Server URL is already registered, suggest modifying the existing record.",
+          HttpStatus.CONFLICT);
     }
   }
 
@@ -159,12 +155,9 @@ public class HealthcareSettingsController {
       logger.error(
           "Healthcare Setting is already registered with a different Id which is {}, contact developer. ",
           existingHsd.getId());
-      JSONObject responseObject = new JSONObject();
-      responseObject.put("status", "error");
-      responseObject.put(
-          "message",
-          "Healthcare Setting is already registered with a different Id, contact developer. ");
-      return new ResponseEntity<>(responseObject, HttpStatus.INTERNAL_SERVER_ERROR);
+      return errorResponse(
+          "FHIR Server URL is already registered to another Healthcare Setting.",
+          HttpStatus.CONFLICT);
     }
   }
 
@@ -253,5 +246,16 @@ public class HealthcareSettingsController {
       return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
           .body(ERROR_IN_PROCESSING_THE_REQUEST);
     }
+  }
+
+  /**
+   * Builds an error body as a Map, which Spring serialises as {"status":"error","message":...}.
+   * An org.json JSONObject is not understood by the JSON converter and came out as {"empty":false}.
+   */
+  private static ResponseEntity<Object> errorResponse(String message, HttpStatus status) {
+    Map<String, String> body = new LinkedHashMap<>();
+    body.put("status", "error");
+    body.put("message", message);
+    return new ResponseEntity<>(body, status);
   }
 }

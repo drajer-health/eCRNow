@@ -98,6 +98,9 @@ BEGIN
                     direct_endpoint_cert_alias VARCHAR(8000),
                     smtp_auth_enabled INTEGER DEFAULT 0,
                     smtp_ssl_enabled INTEGER DEFAULT 0,
+                    imap_auth_enabled INTEGER,
+                    imap_ssl_enabled INTEGER,
+                    no_action INTEGER,
                     last_updated_ts TIMESTAMP NOT NULL DEFAULT now()
                 );
             $fmt$, new_table);
@@ -179,6 +182,9 @@ BEGIN
                 direct_endpoint_cert_alias VARCHAR(8000),
                 smtp_auth_enabled INTEGER DEFAULT 0,
                 smtp_ssl_enabled INTEGER DEFAULT 0,
+                imap_auth_enabled INTEGER,
+                imap_ssl_enabled INTEGER,
+                no_action INTEGER,
                 last_updated_ts TIMESTAMP NOT NULL DEFAULT now()
             );
         $fmt$, new_table);
