@@ -1,0 +1,35 @@
+<component>
+<section>
+<templateId root="1.3.6.1.4.1.19376.1.5.3.1.3.4"/>
+<code code="10164-2" codeSystem="2.16.840.1.113883.6.1" codeSystemName="LOINC" displayName="History of Present Illness"/>
+<title>History of Present Illness</title>
+<text>
+<table border="1" width="100%">
+<thead>
+<tr>
+<th>History of Present Illness</th>
+<th>Date</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<content ID="historyOfPresentIllness1">Fever began 3 days ago after returning from travel. Cough started the next day. No known sick contacts.</content>
+</td>
+<td>
+<content ID="historyOfPresentIllnessDate1">20261129080000+0000</content>
+</td>
+</tr>
+<tr>
+<td>
+<content ID="historyOfPresentIllness2">Symptoms worsened overnight; Taking acetaminophen</content>
+</td>
+<td>
+<content ID="historyOfPresentIllnessDate2">20261201100000+0000</content>
+</td>
+</tr>
+</tbody>
+</table>
+</text>
+</section>
+</component>

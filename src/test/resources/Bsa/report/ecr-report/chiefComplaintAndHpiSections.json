@@ -1,0 +1,30 @@
+{
+  "resourceType": "Composition",
+  "section": [ {
+    "code": {
+      "coding": [ {
+        "system": "http://loinc.org",
+        "code": "10154-3",
+        "display": "Chief complaint Narrative - Reported"
+      } ],
+      "text": "Chief complaint Narrative - Reported"
+    },
+    "text": {
+      "status": "additional",
+      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><table><thead><tr><th>Chief Complaint</th><th>Date</th></tr></thead><tbody><tr><td>Fever and cough for 3 days</td><td>2026-12-01T09:30:00Z</td></tr><tr><td>Shortness of breath</td><td>2026-12-01T11:00:00Z</td></tr></tbody></table></div>"
+    }
+  }, {
+    "code": {
+      "coding": [ {
+        "system": "http://loinc.org",
+        "code": "10164-2",
+        "display": "History of Present illness Narrative"
+      } ],
+      "text": "History of Present illness Narrative"
+    },
+    "text": {
+      "status": "additional",
+      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><table><thead><tr><th>History of Present Illness</th><th>Date</th></tr></thead><tbody><tr><td>Fever began 3 days ago after returning from travel. Cough started the next day. No known sick contacts.</td><td>2026-11-29T08:00:00Z</td></tr><tr><td>Symptoms worsened overnight; Taking acetaminophen</td><td>2026-12-01T10:00:00.000Z</td></tr></tbody></table></div>"
+    }
+  } ]
+}

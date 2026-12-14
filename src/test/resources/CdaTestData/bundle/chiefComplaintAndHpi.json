@@ -1,0 +1,177 @@
+{
+  "resourceType": "Bundle",
+  "id": "chief-complaint-and-hpi",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "Observation/cc-1",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "cc-1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "10154-3",
+              "display": "Chief complaint Narrative - Reported"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/test-patient-1" },
+        "encounter": { "reference": "Encounter/test-encounter-1" },
+        "effectiveDateTime": "2026-12-01T09:30:00Z",
+        "valueString": "Fever and cough for 3 days"
+      }
+    },
+    {
+      "fullUrl": "Observation/cc-2",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "cc-2",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "urn:oid:2.16.840.1.113883.6.1",
+              "code": "10154-3"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/test-patient-1" },
+        "encounter": { "reference": "Encounter/test-encounter-1" },
+        "effectiveDateTime": "2026-12-01T11:00:00Z",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "267036007",
+              "display": "Dyspnea"
+            }
+          ],
+          "text": "Shortness of breath"
+        }
+      }
+    },
+    {
+      "fullUrl": "Observation/cc-3",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "cc-3",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "10154-3"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/test-patient-1" },
+        "effectiveDateTime": "2026-12-01T12:00:00Z"
+      }
+    },
+    {
+      "fullUrl": "Observation/hpi-1",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "hpi-1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "exam"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "10164-2",
+              "display": "History of Present illness Narrative"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/test-patient-1" },
+        "encounter": { "reference": "Encounter/test-encounter-1" },
+        "effectiveDateTime": "2026-11-29T08:00:00Z",
+        "valueString": "Fever began 3 days ago after returning from travel. Cough started the next day. No known sick contacts."
+      }
+    },
+    {
+      "fullUrl": "Observation/hpi-2",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "hpi-2",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "10164-2"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/test-patient-1" },
+        "encounter": { "reference": "Encounter/test-encounter-1" },
+        "issued": "2026-12-01T10:00:00.000Z",
+        "note": [
+          { "text": "Symptoms worsened overnight" },
+          { "text": "Taking acetaminophen" }
+        ]
+      }
+    },
+    {
+      "fullUrl": "Observation/lab-1",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "lab-1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "94500-6",
+              "display": "SARS-CoV-2 (COVID-19) RNA [Presence] in Respiratory system specimen by NAA with probe detection"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/test-patient-1" },
+        "effectiveDateTime": "2026-12-01T10:30:00Z",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "260373001",
+              "display": "Detected"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
