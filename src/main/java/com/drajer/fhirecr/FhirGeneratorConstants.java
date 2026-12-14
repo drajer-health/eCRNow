@@ -46,6 +46,9 @@ public class FhirGeneratorConstants {
   public static final String HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE = "10164-2";
   public static final String HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE_DISPLAY =
       "History of Present illness Narrative";
+  public static final String CHIEF_COMPLAINT_NARRATIVE_COLUMN_TITLE = "Chief Complaint";
+  public static final String HISTORY_OF_PRESENT_ILLNESS_NARRATIVE_COLUMN_TITLE =
+      "History of Present Illness";
   public static final String REVIEW_OF_SYSTEMS_SECTION_LOINC_CODE = "10187-3";
   public static final String REVIEW_OF_SYSTEMS_SECTION_LOINC_CODE_DISPLAY =
       "Review of systems Narrative - Reported";

@@ -1,5 +1,6 @@
 package com.drajer.cdafromr4;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -36,6 +37,10 @@ public class CdaHistoryOfPresentIllnessGeneratorTest extends BaseGeneratorTest {
       "CdaTestData/Cda/HistoryOfPresentIllness/HistoryOfPresentIllness.xml";
   private static final String HISTORY_OF_PHI_CDA_FILE =
       "CdaTestData/Cda/HistoryOfPresentIllness/HistoryOfPresentIllness1.xml";
+  private static final String CHIEF_COMPLAINT_AND_HPI_BUNDLE =
+      "CdaTestData/bundle/chiefComplaintAndHpi.json";
+  private static final String HPI_FROM_OBSERVATIONS_CDA_FILE =
+      "CdaTestData/Cda/HistoryOfPresentIllness/HistoryOfPresentIllnessFromObservations.xml";
 
   @Test
   public void testGenerateHistoryOfPresentIllnessSection() {
@@ -155,5 +160,27 @@ public class CdaHistoryOfPresentIllnessGeneratorTest extends BaseGeneratorTest {
     assertTrue("a plain section must be opened", normal.contains("<section"));
 
     assertNotNull(CdaHistoryOfPresentIllnessGenerator.generateHpiEndHeader());
+  }
+
+  /**
+   * History of Present Illness section built from the Observations in chiefComplaintAndHpi.json. To
+   * see the section for other data, edit the bundle and compare with (or regenerate)
+   * HistoryOfPresentIllnessFromObservations.xml; the generated XML is also written to the test log.
+   */
+  @Test
+  public void testGenerateHistoryOfPresentIllnessSection_fromObservationBundle() {
+
+    R4FhirData data = buildR4FhirDataUsingConverter(CHIEF_COMPLAINT_AND_HPI_BUNDLE);
+
+    // hpi-1 (valueString) and hpi-2 (notes only) are HPI Observations.
+    assertEquals(2, data.getHistoryOfPresentIllnessObservations().size());
+
+    String actualXml =
+        CdaHistoryOfPresentIllnessGenerator.generateHistoryOfPresentIllnessSection(
+            data, CdaGeneratorConstants.CDA_EICR_VERSION_R11);
+    logger.info("History of Present Illness section:\n{}", actualXml);
+
+    String expectedXml = TestUtils.getFileContentAsString(HPI_FROM_OBSERVATIONS_CDA_FILE);
+    assertXmlEquals(expectedXml, actualXml);
   }
 }

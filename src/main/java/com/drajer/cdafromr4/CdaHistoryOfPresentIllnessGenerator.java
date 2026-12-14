@@ -1,5 +1,6 @@
 package com.drajer.cdafromr4;
 
+import com.drajer.bsa.utils.ObservationNarrativeUtils;
 import com.drajer.cda.utils.CdaGeneratorConstants;
 import com.drajer.cda.utils.CdaGeneratorUtils;
 import com.drajer.sof.model.R4FhirData;
@@ -9,15 +10,40 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.hl7.fhir.r4.model.Condition;
+import org.hl7.fhir.r4.model.Observation;
 import org.springframework.util.StringUtils;
 
 public class CdaHistoryOfPresentIllnessGenerator {
 
   private CdaHistoryOfPresentIllnessGenerator() {}
 
+  /**
+   * Generates the History of Present Illness section from the HPI Observations (code rule {@code
+   * historyOfPresentIllness}). Falls back to the empty section with nullFlavor when there are none,
+   * or none that carry text.
+   */
   public static String generateHistoryOfPresentIllnessSection(R4FhirData data, String version) {
 
-    return generateEmptyHistoryOfPresentIllness();
+    List<Observation> observations =
+        ObservationNarrativeUtils.withNarrativeText(
+            data == null ? null : data.getHistoryOfPresentIllnessObservations());
+
+    if (observations.isEmpty()) {
+      return generateEmptyHistoryOfPresentIllness();
+    }
+
+    StringBuilder sb = new StringBuilder(1000);
+    sb.append(generateHpiHeader(null));
+    sb.append(
+        CdaObservationNarrativeGenerator.generateTextTable(
+            observations,
+            CdaGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_TABLE_COL_1_TITLE,
+            CdaGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_TABLE_COL_2_TITLE,
+            CdaGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_BODY_CONTENT,
+            CdaGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_DATE_BODY_CONTENT));
+    sb.append(generateHpiEndHeader());
+
+    return sb.toString();
   }
 
   public static String generateHPIData(R4FhirData data) {

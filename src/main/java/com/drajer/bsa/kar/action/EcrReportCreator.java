@@ -10,6 +10,7 @@ import com.drajer.bsa.model.BsaTypes.SectionTypeEnum;
 import com.drajer.bsa.model.HealthcareSetting;
 import com.drajer.bsa.model.KarProcessingData;
 import com.drajer.bsa.utils.BsaServiceUtils;
+import com.drajer.bsa.utils.ObservationNarrativeUtils;
 import com.drajer.bsa.utils.R3ToR2DataConverterUtils;
 import com.drajer.bsa.utils.ReportGenerationUtils;
 import com.drajer.cda.utils.CdaGeneratorConstants;
@@ -30,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.text.StringEscapeUtils;
 import org.hl7.fhir.r4.model.*;
 import org.hl7.fhir.r4.model.Bundle.BundleEntryComponent;
 import org.hl7.fhir.r4.model.Bundle.BundleType;
@@ -1039,7 +1041,7 @@ public class EcrReportCreator extends ReportCreator {
                 FhirGeneratorConstants.LOINC_CS_URL,
                 FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE,
                 FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_SECTION_LOINC_CODE_DISPLAY);
-        populateDefaultNarrative(sc, kd);
+        populateHistoryOfPresentIllnessNarrative(sc, kd, data);
         break;
 
       case REVIEW_OF_SYSTEMS:
@@ -1241,11 +1243,79 @@ public class EcrReportCreator extends ReportCreator {
       return;
     }
 
+    List<Observation> observations =
+        ObservationNarrativeUtils.withNarrativeText(
+            data == null || data.getValue0() == null
+                ? null
+                : data.getValue0().getChiefComplaintObservations());
+
+    sc.setText(
+        getObservationNarrative(
+            observations,
+            FhirGeneratorConstants.CHIEF_COMPLAINT_NARRATIVE_COLUMN_TITLE,
+            "No Chief Complaint Information"));
+  }
+
+  /**
+   * Fills the History of Present Illness section text from the HPI Observations (code rule {@code
+   * historyOfPresentIllness}), or "No History of Present Illness Information" when there are none.
+   */
+  public void populateHistoryOfPresentIllnessNarrative(
+      SectionComponent sc, KarProcessingData kd, Pair<R4FhirData, LaunchDetails> data) {
+    logger.info("Creating History of Present Illness Narrative ");
+
+    if (sc == null) {
+      logger.warn("Section component is null, skipping history of present illness narrative");
+      return;
+    }
+
+    List<Observation> observations =
+        ObservationNarrativeUtils.withNarrativeText(
+            data == null || data.getValue0() == null
+                ? null
+                : data.getValue0().getHistoryOfPresentIllnessObservations());
+
+    sc.setText(
+        getObservationNarrative(
+            observations,
+            FhirGeneratorConstants.HISTORY_OF_PRESENT_ILLNESS_NARRATIVE_COLUMN_TITLE,
+            "No History of Present Illness Information"));
+  }
+
+  /**
+   * Builds an XHTML table narrative (text and date per Observation), or a single line of text when
+   * the list is empty. Values are XML-escaped.
+   */
+  static Narrative getObservationNarrative(
+      List<Observation> observations, String textColumnTitle, String emptyText) {
+
+    StringBuilder div = new StringBuilder("<div xmlns=\"http://www.w3.org/1999/xhtml\">");
+
+    if (observations == null || observations.isEmpty()) {
+      div.append(StringEscapeUtils.escapeXml10(emptyText));
+    } else {
+      div.append("<table><thead><tr><th>")
+          .append(StringEscapeUtils.escapeXml10(textColumnTitle))
+          .append("</th><th>Date</th></tr></thead><tbody>");
+      for (Observation obs : observations) {
+        BaseDateTimeType date = ObservationNarrativeUtils.getNarrativeDate(obs);
+        div.append("<tr><td>")
+            .append(StringEscapeUtils.escapeXml10(ObservationNarrativeUtils.getNarrativeText(obs)))
+            .append("</td><td>")
+            .append(
+                date == null
+                    ? CdaGeneratorConstants.UNKNOWN_VALUE
+                    : StringEscapeUtils.escapeXml10(date.getValueAsString()))
+            .append("</td></tr>");
+      }
+      div.append("</tbody></table>");
+    }
+    div.append("</div>");
+
     Narrative val = new Narrative();
     val.setStatus(NarrativeStatus.ADDITIONAL);
-    val.setDivAsString(
-        "<div xmlns=\"http://www.w3.org/1999/xhtml\">No Chief Complaint Information</div>");
-    sc.setText(val);
+    val.setDivAsString(div.toString());
+    return val;
   }
 
   public void populateDefaultNarrative(SectionComponent sc, KarProcessingData kd) {

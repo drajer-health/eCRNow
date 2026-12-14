@@ -1,9 +1,11 @@
 package com.drajer.cdafromr4;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import com.drajer.cda.utils.CdaGeneratorConstants;
+import com.drajer.sof.model.R4FhirData;
 import com.drajer.test.util.TestUtils;
 import org.junit.Test;
 
@@ -13,6 +15,10 @@ public class CdaChiefComplaintGeneratorTest extends BaseGeneratorTest {
       "CdaTestData/PlanOfTreatment/plan_of_treatment_bundle_resource.json";
   static final String CHEIF_COMPLAINT_CDA_FILE =
       "CdaTestData//Cda//cheif_Complaint//cheifComplaint.xml";
+  static final String CHIEF_COMPLAINT_AND_HPI_BUNDLE =
+      "CdaTestData/bundle/chiefComplaintAndHpi.json";
+  static final String CHIEF_COMPLAINT_FROM_OBSERVATIONS_CDA_FILE =
+      "CdaTestData/Cda/cheif_Complaint/chiefComplaintFromObservations.xml";
 
   @Test
   public void testGenerateChiefComplaintSection() {
@@ -53,5 +59,29 @@ public class CdaChiefComplaintGeneratorTest extends BaseGeneratorTest {
 
     String nullArg = CdaChiefComplaintGenerator.generateChiefComplaintHeader(null);
     assertNotNull("a null nf must take the plain arm", nullArg);
+  }
+
+  /**
+   * Chief Complaint section built from the Observations in chiefComplaintAndHpi.json. To see the
+   * section for other data, edit the bundle and compare with (or regenerate)
+   * chiefComplaintFromObservations.xml; the generated XML is also written to the test log.
+   */
+  @Test
+  public void testGenerateChiefComplaintSection_fromObservationBundle() {
+
+    R4FhirData data = buildR4FhirDataUsingConverter(CHIEF_COMPLAINT_AND_HPI_BUNDLE);
+
+    // cc-1 (valueString), cc-2 (OID system, coded value) and cc-3 (no value) are chief complaint
+    // Observations; lab-1 and the HPI Observations are not.
+    assertEquals(3, data.getChiefComplaintObservations().size());
+
+    String actualXml =
+        CdaChiefComplaintGenerator.generateChiefComplaintSection(
+            data, launchDetails, CdaGeneratorConstants.CDA_EICR_VERSION_R11);
+    logger.info("Chief Complaint section:\n{}", actualXml);
+
+    String expectedXml =
+        TestUtils.getFileContentAsString(CHIEF_COMPLAINT_FROM_OBSERVATIONS_CDA_FILE);
+    assertXmlEquals(expectedXml, actualXml);
   }
 }

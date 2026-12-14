@@ -1,16 +1,43 @@
 package com.drajer.cdafromr4;
 
+import com.drajer.bsa.utils.ObservationNarrativeUtils;
 import com.drajer.cda.utils.CdaGeneratorConstants;
 import com.drajer.cda.utils.CdaGeneratorUtils;
 import com.drajer.sof.model.LaunchDetails;
 import com.drajer.sof.model.R4FhirData;
+import java.util.List;
+import org.hl7.fhir.r4.model.Observation;
 
 public class CdaChiefComplaintGenerator {
 
+  /**
+   * Generates the Chief Complaint section from the chief complaint Observations (code rule {@code
+   * chiefComplaint}). Falls back to the empty section with nullFlavor when there are none, or none
+   * that carry text.
+   */
   public static String generateChiefComplaintSection(
       R4FhirData data, LaunchDetails details, String version) {
 
-    return generatEmpyChiefComplaintSection();
+    List<Observation> observations =
+        ObservationNarrativeUtils.withNarrativeText(
+            data == null ? null : data.getChiefComplaintObservations());
+
+    if (observations.isEmpty()) {
+      return generatEmpyChiefComplaintSection();
+    }
+
+    StringBuilder sb = new StringBuilder(1000);
+    sb.append(generateChiefComplaintHeader(null));
+    sb.append(
+        CdaObservationNarrativeGenerator.generateTextTable(
+            observations,
+            CdaGeneratorConstants.CHIEF_COMPLAINT_TABLE_COL_1_TITLE,
+            CdaGeneratorConstants.CHIEF_COMPLAINT_TABLE_COL_2_TITLE,
+            CdaGeneratorConstants.CHIEF_COMPLAINT_BODY_CONTENT,
+            CdaGeneratorConstants.CHIEF_COMPLAINT_DATE_BODY_CONTENT));
+    sb.append(generateChiefComplaintEndHeader());
+
+    return sb.toString();
   }
 
   public static String generatEmpyChiefComplaintSection() {

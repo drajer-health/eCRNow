@@ -6,7 +6,8 @@ import com.drajer.bsa.kar.model.BsaAction;
 import com.drajer.bsa.model.BsaTypes.ActionType;
 import com.drajer.bsa.model.BsaTypes.BsaActionStatusType;
 import com.drajer.bsa.model.KarProcessingData;
-import com.drajer.cda.utils.CdaGeneratorConstants;
+import com.drajer.bsa.utils.coderules.CodeRule;
+import com.drajer.bsa.utils.coderules.CodeRuleRegistry;
 import com.drajer.eca.model.EcaUtils;
 import com.drajer.eca.model.EventTypes.JobStatus;
 import com.drajer.eca.model.MatchTriggerStatus;
@@ -492,6 +493,8 @@ public class R3ToR2DataConverterUtils {
           List<Observation> residencyObs = new ArrayList<>();
           List<Observation> nationalityObs = new ArrayList<>();
           List<Observation> pregnancyIntentionObs = new ArrayList<>();
+          List<Observation> chiefComplaintObs = new ArrayList<>();
+          List<Observation> historyOfPresentIllnessObs = new ArrayList<>();
 
           for (Resource r : socObs) {
             Observation sochisObs = (Observation) r;
@@ -574,6 +577,16 @@ public class R3ToR2DataConverterUtils {
               logger.info(" Found Pregnancy Intention Observation ");
               pregnancyIntentionObs.add(sochisObs);
             }
+
+            if (sochisObs.hasCode() && isChiefComplaintObservation(sochisObs.getCode())) {
+              logger.info(" Found Chief Complaint Observation ");
+              chiefComplaintObs.add(sochisObs);
+            }
+
+            if (sochisObs.hasCode() && isHistoryOfPresentIllnessObservation(sochisObs.getCode())) {
+              logger.info(" Found History of Present Illness Observation ");
+              historyOfPresentIllnessObs.add(sochisObs);
+            }
           }
 
           r4FhirData.addOccupationObs(occObs);
@@ -589,6 +602,8 @@ public class R3ToR2DataConverterUtils {
           r4FhirData.addResidencyObs(residencyObs);
           r4FhirData.addNationalityObs(nationalityObs);
           r4FhirData.addPregnancyIntentionObs(pregnancyIntentionObs);
+          r4FhirData.addChiefComplaintObs(chiefComplaintObs);
+          r4FhirData.addHistoryOfPresentIllnessObs(historyOfPresentIllnessObs);
         }
 
       } else if (type.contentEquals(ResourceType.Specimen.toString())) {
@@ -686,321 +701,71 @@ public class R3ToR2DataConverterUtils {
     }
   }
 
+  // The codes behind each check below are loaded from code-rules/default-code-rules.json and the
+  // optional ecr.code-rules.file override. See CodeRuleRegistry.
+
   public static Boolean isOccupationObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && ((c.getCode().contentEquals("11295-3") && c.getSystem().contains("http://loinc.org"))
-                || (c.getCode().contentEquals("11341-5")
-                    && c.getSystem().contains("http://loinc.org"))
-                || (c.getCode().contentEquals("21843-8")
-                    && c.getSystem().contains("http://loinc.org"))
-                || (c.getCode().contentEquals("74165-2")
-                    && c.getSystem().contains("http://loinc.org"))
-                || (c.getCode().contentEquals("224362002")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("364703007")
-                    && c.getSystem().contains("http://snomed.info/sct")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.OCCUPATION, cd);
   }
 
   public static Boolean isTravelObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && (
-            /*(c.getCode().contentEquals("29762-2") && c.getSystem().contains("http://loinc.org")) */
-            (c.getCode().contentEquals("161085007")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("161086008")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("420008001")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("46521000175102")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("34831000175105")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("443846001")
-                    && c.getSystem().contains("http://snomed.info/sct")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.TRAVEL_HISTORY, cd);
   }
 
   public static Boolean isPregnancyObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && ((c.getCode().contentEquals("90767-5") && c.getSystem().contains("http://loinc.org"))
-                || (c.getCode().contentEquals("146799005")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("60001007")
-                    && c.getSystem().contains("http://snomed.info/sct"))
-                || (c.getCode().contentEquals("77386006")
-                    && c.getSystem().contains("http://snomed.info/sct")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.PREGNANCY_OBSERVATION, cd);
   }
 
   public static Boolean isPregnancyCondition(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://snomed.info/sct")
-            && (c.getCode().contentEquals("77386006")
-                || c.getCode().contentEquals("146799005")
-                || c.getCode().contentEquals("60001007"))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.PREGNANCY_CONDITION, cd);
   }
 
   public static Boolean isPregnancyStatusObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && ((c.getCode().contentEquals("82810-3")
-                && c.getSystem().contains("http://loinc.org")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.PREGNANCY_STATUS, cd);
   }
 
   public static Boolean isPregnancyIntentionObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && ((c.getCode().contentEquals(CdaGeneratorConstants.PREGNANCY_INTENTION_CODE)
-                && c.getSystem().contains("http://loinc.org")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.PREGNANCY_INTENTION, cd);
   }
 
   public static Boolean isLastMenstrualPeriodObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && ((c.getCode().contentEquals(CdaGeneratorConstants.LMP_CODE)
-                && c.getSystem().contains("http://loinc.org")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.LAST_MENSTRUAL_PERIOD, cd);
   }
 
   public static Boolean isPostPartumStatusObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && ((c.getCode().contentEquals("249197004")
-                && c.getSystem().contains("http://snomed.info/sct")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.POSTPARTUM_STATUS, cd);
   }
 
   public static Boolean isPregnancyOutcomeObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://snomed.info/sct")
-            && ((c.getCode().contentEquals("17369002")
-                || c.getCode().contentEquals("21243004")
-                || c.getCode().contentEquals("237364002")
-                || c.getCode().contentEquals("237364002")
-                || c.getCode().contentEquals("237364002")))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.PREGNANCY_OUTCOME, cd);
   }
 
   public static Boolean isHomelessObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://snomed.info/sct")
-            && (c.getCode().contentEquals("32911000") || c.getCode().contentEquals("105526001"))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.HOMELESS, cd);
   }
 
   public static Boolean isDisabilityObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://loinc.org")
-            && (c.getCode().contentEquals("69856-3")
-                || c.getCode().contentEquals("69857-1")
-                || c.getCode().contentEquals("69858-9")
-                || c.getCode().contentEquals("69859-7")
-                || c.getCode().contentEquals("69860-5")
-                || c.getCode().contentEquals("69861-3"))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.DISABILITY, cd);
   }
 
   public static Boolean isVaccineCredObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://loinc.org")
-            && (c.getCode().contentEquals("11370-4"))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.VACCINE_CREDENTIAL, cd);
   }
 
   public static Boolean isResidencyObservation(CodeableConcept cd) {
-
-    if (cd != null && cd.hasCoding()) {
-
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://loinc.org")
-            && (c.getCode().contentEquals("77983-5"))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return CodeRuleRegistry.getInstance().matches(CodeRule.RESIDENCY, cd);
   }
 
   public static Boolean isNationalityObservation(CodeableConcept cd) {
+    return CodeRuleRegistry.getInstance().matches(CodeRule.NATIONALITY, cd);
+  }
 
-    if (cd != null && cd.hasCoding()) {
+  public static Boolean isChiefComplaintObservation(CodeableConcept cd) {
+    return CodeRuleRegistry.getInstance().matches(CodeRule.CHIEF_COMPLAINT, cd);
+  }
 
-      List<Coding> cds = cd.getCoding();
-
-      for (Coding c : cds) {
-
-        if (c.hasCode()
-            && c.hasSystem()
-            && c.getSystem().contains("http://snomed.info/sct")
-            && (c.getCode().contentEquals("186034007"))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+  public static Boolean isHistoryOfPresentIllnessObservation(CodeableConcept cd) {
+    return CodeRuleRegistry.getInstance().matches(CodeRule.HISTORY_OF_PRESENT_ILLNESS, cd);
   }
 
   /**

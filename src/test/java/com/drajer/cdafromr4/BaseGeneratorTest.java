@@ -19,8 +19,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import org.apache.commons.lang3.StringUtils;
@@ -524,5 +528,39 @@ public abstract class BaseGeneratorTest {
     String absolutePath = file.getAbsolutePath();
 
     return absolutePath;
+  }
+
+  /**
+   * Loads a test bundle and builds R4FhirData the way eICR creation does at run time: resources are
+   * grouped by type and passed through R3ToR2DataConverterUtils, so the code rules decide which
+   * list (for example chief complaint or history of present illness) each Observation goes to.
+   */
+  public R4FhirData buildR4FhirDataUsingConverter(String filename) {
+
+    R4FhirData data = new R4FhirData();
+    Bundle source = loadBundleFromFile(filename);
+    Bundle bundle = new Bundle();
+
+    Map<ResourceType, Set<Resource>> resourcesByType = new LinkedHashMap<>();
+    for (BundleEntryComponent ent : source.getEntry()) {
+      resourcesByType
+          .computeIfAbsent(ent.getResource().getResourceType(), k -> new LinkedHashSet<>())
+          .add(ent.getResource());
+    }
+
+    Map<String, List<String>> uniqueResourceIdsByType = new HashMap<>();
+    resourcesByType.forEach(
+        (type, resources) ->
+            R3ToR2DataConverterUtils.addResourcesToR4FhirData(
+                "1",
+                bundle,
+                data,
+                launchDetails,
+                resources,
+                type.toString(),
+                uniqueResourceIdsByType));
+
+    data.setData(bundle);
+    return data;
   }
 }

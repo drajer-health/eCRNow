@@ -56,6 +56,8 @@ public class R4FhirData extends FhirData {
   private List<Address> jurisdictions;
   private List<Specimen> specimenList;
   private List<Observation> pregnancyIntentionObservations;
+  private List<Observation> chiefComplaintObservations;
+  private List<Observation> historyOfPresentIllnessObservations;
 
   public void prepareJurisdicationData() {
 
@@ -162,6 +164,8 @@ public class R4FhirData extends FhirData {
     jurisdictions = new ArrayList<>();
     specimenList = new ArrayList<>();
     pregnancyIntentionObservations = new ArrayList<>();
+    chiefComplaintObservations = new ArrayList<>();
+    historyOfPresentIllnessObservations = new ArrayList<>();
   }
 
   public Bundle getData() {
@@ -624,6 +628,31 @@ public class R4FhirData extends FhirData {
 
   public void addPregnancyIntentionObs(List<Observation> pregnancyObs) {
     this.pregnancyIntentionObservations.addAll(pregnancyObs);
+  }
+
+  public List<Observation> getChiefComplaintObservations() {
+    return chiefComplaintObservations;
+  }
+
+  public void setChiefComplaintObservations(List<Observation> chiefComplaintObservations) {
+    this.chiefComplaintObservations = chiefComplaintObservations;
+  }
+
+  public void addChiefComplaintObs(List<Observation> observations) {
+    this.chiefComplaintObservations.addAll(observations);
+  }
+
+  public List<Observation> getHistoryOfPresentIllnessObservations() {
+    return historyOfPresentIllnessObservations;
+  }
+
+  public void setHistoryOfPresentIllnessObservations(
+      List<Observation> historyOfPresentIllnessObservations) {
+    this.historyOfPresentIllnessObservations = historyOfPresentIllnessObservations;
+  }
+
+  public void addHistoryOfPresentIllnessObs(List<Observation> observations) {
+    this.historyOfPresentIllnessObservations.addAll(observations);
   }
 
   @Override
