@@ -1,0 +1,134 @@
+diff --git a/src/main/java/com/drajer/bsa/kar/action/EvaluateMeasure.java b/src/main/java/com/drajer/bsa/kar/action/EvaluateMeasure.java
+index 2217f889..fb397d5b 100644
+--- a/src/main/java/com/drajer/bsa/kar/action/EvaluateMeasure.java
++++ b/src/main/java/com/drajer/bsa/kar/action/EvaluateMeasure.java
+@@ -110,7 +110,7 @@ public class EvaluateMeasure extends BsaAction {
+       String measureUri = getMeasureUri();
+       String patientId = data.getNotificationContext().getPatientId();
+ 
+-      Bundle additionalData = data.getInputResourcesAsBundle();
++      Bundle additionalData = prepareDataForEvaluation(data.getInputResourcesAsBundle(), data);
+ 
+       logger.info(
+           "evaluating Measure {} for Patient {} for period {} - {} with {} resource(s). Content / terminology bundle is {}.",
+@@ -173,4 +173,120 @@ public class EvaluateMeasure extends BsaAction {
+     data.addActionStatus(data.getExecutionSequenceId(), actStatus);
+     return actStatus;
+   }
++
++  /**
++   * Builds the data bundle passed to the CQL engine.
++   *
++   * <p>The CQL engine can only filter coded elements by value set. EHRs such as Epic send
++   * medication[x] as a Reference (medicationReference), which makes a value-set retrieve like
++   * [MedicationRequest: "Some Value Set"] fail with "Unable to extract codes from fhirType
++   * Reference". Both forms are valid in FHIR R4 and US Core, so for evaluation only, each
++   * medication Reference is replaced by the referenced Medication's code. Only the resources that
++   * change are copied; the job data itself is never modified.
++   */
++  static Bundle prepareDataForEvaluation(Bundle input, KarProcessingData kd) {
++
++    if (input == null || !input.hasEntry()) {
++      return input;
++    }
++
++    Bundle prepared = new Bundle();
++    prepared.setType(input.getType());
++
++    for (Bundle.BundleEntryComponent entry : input.getEntry()) {
++      Resource res = entry.getResource();
++      prepared
++          .addEntry()
++          .setFullUrl(entry.getFullUrl())
++          .setResource(res == null ? null : prepareResourceForEvaluation(res, input, kd));
++    }
++
++    return prepared;
++  }
++
++  private static Resource prepareResourceForEvaluation(
++      Resource res, Bundle bundle, KarProcessingData kd) {
++
++    if (res instanceof MedicationRequest && ((MedicationRequest) res).hasMedicationReference()) {
++      MedicationRequest copy = ((MedicationRequest) res).copy();
++      copy.setMedication(getMedicationCode(copy, copy.getMedicationReference(), bundle, kd));
++      return copy;
++    } else if (res instanceof MedicationDispense
++        && ((MedicationDispense) res).hasMedicationReference()) {
++      MedicationDispense copy = ((MedicationDispense) res).copy();
++      copy.setMedication(getMedicationCode(copy, copy.getMedicationReference(), bundle, kd));
++      return copy;
++    } else if (res instanceof MedicationAdministration
++        && ((MedicationAdministration) res).hasMedicationReference()) {
++      MedicationAdministration copy = ((MedicationAdministration) res).copy();
++      copy.setMedication(getMedicationCode(copy, copy.getMedicationReference(), bundle, kd));
++      return copy;
++    } else if (res instanceof MedicationStatement
++        && ((MedicationStatement) res).hasMedicationReference()) {
++      MedicationStatement copy = ((MedicationStatement) res).copy();
++      copy.setMedication(getMedicationCode(copy, copy.getMedicationReference(), bundle, kd));
++      return copy;
++    }
++
++    return res;
++  }
++
++  private static CodeableConcept getMedicationCode(
++      DomainResource owner, Reference ref, Bundle bundle, KarProcessingData kd) {
++
++    Resource med = resolveMedication(owner, ref, bundle, kd);
++
++    if (med instanceof Medication && ((Medication) med).hasCode()) {
++      return ((Medication) med).getCode().copy();
++    }
++
++    // No code available: an empty concept never matches a value set, so the engine skips this
++    // resource instead of failing the evaluation for the whole patient.
++    LoggerFactory.getLogger(EvaluateMeasure.class)
++        .warn(
++            "Could not resolve a coded Medication for {} on {}/{}; treating it as uncoded for"
++                + " measure evaluation",
++            ref.getReference(),
++            owner.getResourceType(),
++            owner.getIdElement().getIdPart());
++    return new CodeableConcept().setText(ref.getDisplay());
++  }
++
++  /** Looks in contained resources, then the evaluation bundle, then the job data. */
++  private static Resource resolveMedication(
++      DomainResource owner, Reference ref, Bundle bundle, KarProcessingData kd) {
++
++    if (ref == null || !ref.hasReference()) {
++      return null;
++    }
++
++    String reference = ref.getReference();
++
++    if (reference.startsWith("#")) {
++      String id = reference.substring(1);
++      for (Resource contained : owner.getContained()) {
++        String cid = contained.getIdElement().getIdPart();
++        if (cid != null && (cid.equals(id) || cid.equals(reference))) {
++          return contained;
++        }
++      }
++      return null;
++    }
++
++    String id = ref.getReferenceElement().getIdPart();
++    if (id == null) {
++      return null;
++    }
++
++    for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
++      Resource candidate = entry.getResource();
++      if (candidate != null
++          && candidate.getResourceType() == ResourceType.Medication
++          && id.equals(candidate.getIdElement().getIdPart())) {
++        return candidate;
++      }
++    }
++
++    return kd != null ? kd.getResourceById(id, ResourceType.Medication) : null;
++  }
+ }
