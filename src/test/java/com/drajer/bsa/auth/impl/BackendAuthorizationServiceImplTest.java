@@ -20,8 +20,15 @@ import com.jayway.jsonpath.Option;
 import com.jayway.jsonpath.spi.json.JsonOrgJsonProvider;
 import com.jayway.jsonpath.spi.json.JsonProvider;
 import com.jayway.jsonpath.spi.mapper.MappingProvider;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.Set;
@@ -45,6 +52,14 @@ public class BackendAuthorizationServiceImplTest {
   private static final String AUD = "https://auth.example.com/token";
   private static final String KEY_STORE_PASSWORD = "ecrnow";
   private static final String KEYSTORE_FILE = "src/test/resources/mockKeystore.jks";
+
+  /**
+   * Test keystore whose certificate SHA-1 thumbprint contains '+' and '/' in standard Base64
+   * (6UKykLiS+cK8QCNlnZfJ/rSMxaU=), like the certificate that failed in production with "Illegal
+   * base64url character" after the jjwt 0.12 upgrade.
+   */
+  private static final String SPECIAL_CHARS_KEYSTORE_FILE =
+      "src/test/resources/mockKeystoreX5tSpecialChars.p12";
 
   @InjectMocks BackendAuthorizationServiceImpl backendAuthorizationService;
   @Mock private Environment environment;
@@ -317,5 +332,73 @@ public class BackendAuthorizationServiceImplTest {
         "token endpoint must be read from the capability statement",
         "https://auth.example.com/oauth/token",
         tokenEndpoint);
+  }
+
+  private X509Certificate loadCertificate(String keystoreFile) throws Exception {
+    KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
+    try (InputStream in = new FileInputStream(keystoreFile)) {
+      ks.load(in, KEY_STORE_PASSWORD.toCharArray());
+    }
+    return (X509Certificate) ks.getCertificate(RSA_ALIAS);
+  }
+
+  private void assertX5tIsBase64UrlThumbprint(String jwt, X509Certificate cert) throws Exception {
+    String x5t = new JSONObject(decodeJwtHeader(jwt)).getString("x5t");
+
+    assertTrue(
+        "x5t must be base64url without padding (no '+', '/' or '='): " + x5t,
+        x5t.matches("[A-Za-z0-9_-]+"));
+    byte[] expectedSha1 = MessageDigest.getInstance("SHA-1").digest(cert.getEncoded());
+    assertTrue(
+        "x5t must decode to the SHA-1 thumbprint of the certificate",
+        MessageDigest.isEqual(expectedSha1, Base64.getUrlDecoder().decode(x5t)));
+  }
+
+  @Test
+  public void testGenerateJwt_thumbprintWithPlusAndSlash_kidEmpty_producesBase64UrlX5t()
+      throws Exception {
+    backendAuthorizationService.jwksLocation = SPECIAL_CHARS_KEYSTORE_FILE;
+    X509Certificate cert = loadCertificate(SPECIAL_CHARS_KEYSTORE_FILE);
+
+    String jwt = backendAuthorizationService.generateJwt(CLIENT_ID, AUD, jwtFsd(null));
+
+    assertNotNull("JWT must be generated even when the thumbprint contains '+' and '/'", jwt);
+    assertX5tIsBase64UrlThumbprint(jwt, cert);
+  }
+
+  @Test
+  public void testGenerateJwt_thumbprintWithPlusAndSlash_kidPresent_producesBase64UrlX5t()
+      throws Exception {
+    backendAuthorizationService.jwksLocation = SPECIAL_CHARS_KEYSTORE_FILE;
+    X509Certificate cert = loadCertificate(SPECIAL_CHARS_KEYSTORE_FILE);
+
+    String jwt = backendAuthorizationService.generateJwt(CLIENT_ID, AUD, jwtFsd("test-kid-123"));
+
+    assertNotNull("JWT must be generated even when the thumbprint contains '+' and '/'", jwt);
+    assertX5tIsBase64UrlThumbprint(jwt, cert);
+  }
+
+  @Test
+  public void testGenerateJwt_thumbprintWithPlusAndSlash_signatureVerifiesWithCertificate()
+      throws Exception {
+    backendAuthorizationService.jwksLocation = SPECIAL_CHARS_KEYSTORE_FILE;
+    X509Certificate cert = loadCertificate(SPECIAL_CHARS_KEYSTORE_FILE);
+
+    String jwt = backendAuthorizationService.generateJwt(CLIENT_ID, AUD, jwtFsd(null));
+
+    Claims claims =
+        Jwts.parser().verifyWith(cert.getPublicKey()).build().parseSignedClaims(jwt).getPayload();
+    assertEquals(CLIENT_ID, claims.getIssuer());
+    assertEquals(CLIENT_ID, claims.getSubject());
+    assertTrue("aud carries the token endpoint", claims.getAudience().contains(AUD));
+  }
+
+  @Test
+  public void testGenerateJwt_existingKeystore_x5tIsBase64UrlThumbprint() throws Exception {
+    X509Certificate cert = loadCertificate(KEYSTORE_FILE);
+
+    String jwt = backendAuthorizationService.generateJwt(CLIENT_ID, AUD, jwtFsd(null));
+
+    assertX5tIsBase64UrlThumbprint(jwt, cert);
   }
 }

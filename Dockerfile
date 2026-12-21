@@ -1,4 +1,7 @@
-FROM openjdk:24-ea-17-jdk-slim
+# Azure Container Apps and most cloud hosts run linux/amd64. Pin the platform so the image is
+# amd64 even when it is built on an ARM machine (e.g. Apple Silicon); otherwise Docker builds
+# for the build machine and the image cannot be pulled on amd64 hosts.
+FROM --platform=linux/amd64 openjdk:24-ea-17-jdk-slim
 
 # Install Maven (since slim images don't include it)
 RUN apt update && apt install -y maven && mvn --version

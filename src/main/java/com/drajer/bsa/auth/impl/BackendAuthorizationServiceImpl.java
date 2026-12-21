@@ -200,7 +200,12 @@ public class BackendAuthorizationServiceImpl implements AuthorizationService {
       Key key = ks.getKey(fsd.getBackendAuthKeyAlias(), passwordChar);
 
       X509Certificate cert = (X509Certificate) ks.getCertificate(fsd.getBackendAuthKeyAlias());
-      String x5tValue = Base64.getEncoder().encodeToString(DigestUtils.sha1(cert.getEncoded()));
+      // RFC 7515 4.1.7: x5t is the base64url-encoded (no padding) SHA-1 thumbprint of the cert.
+      // Standard Base64 can contain '+', '/' and '=', which jjwt 0.12+ rejects for x5t.
+      String x5tValue =
+          Base64.getUrlEncoder()
+              .withoutPadding()
+              .encodeToString(DigestUtils.sha1(cert.getEncoded()));
 
       Pair<String, SignatureAlgorithm> alg = getSignatureAlgorithm(fsd.getBackendAuthAlg());
 

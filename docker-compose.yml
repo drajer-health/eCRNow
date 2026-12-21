@@ -1,27 +1,27 @@
-version: "3.8"
-services:
-  postgres:
-    image: postgres:15
-    container_name: postgres_container
-    environment:
-      POSTGRES_PASSWORD: ecrnow@2024
-      POSTGRES_DB: ecrnow
-    networks:
-      - ecrnow_network
-    ports:
-      - "5432:5432"
 
-  ecr-now:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: ecr-now
-    depends_on:
-      - postgres
-    networks:
-      - ecrnow_network
+services:
+  postgres_container:
+    image: postgres:16
+    container_name: postgres_container
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ecrNow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ecr@2024
+    ports:
+      - "5433:5432"
     volumes:
-      - D://ecr-now:/config
+      - postgres_data:/var/lib/postgresql/data
+
+  ecrnow:
+    image: ecr-now1:latest
+    platform: linux/amd64
+    container_name: ecrnow-app
+    restart: unless-stopped
+    depends_on:
+      - postgres_container
+    ports:
+      - "8081:8081"
     environment:
       - logging.file.name=/config/ecrNow.log
       - ersd.file.location=/config/eRSDv2_specification_bundle.json
@@ -34,11 +34,8 @@ services:
       - jdbc.username=postgres
       - jdbc.password=ecr@2024
       - security.key=test123
-    ports:
-      - "8081:8081"
+    volumes:
+      - /Users/onyx/Documents:/config
 
-networks:
-  ecrnow_network:
-    driver: bridge
-    external: true
-    name: ecrnow_network
+volumes:
+  postgres_data:
