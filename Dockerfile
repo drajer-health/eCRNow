@@ -1,22 +1,31 @@
-FROM openjdk:24-ea-17-jdk-slim
 
-# Install Maven (since slim images don't include it)
-RUN apt update && apt install -y maven && mvn --version
+# Stage 1: Build application
+FROM maven:3.9-eclipse-temurin-17 AS build
 
-# Set working directory
 WORKDIR /java-app
 
-# Copy only pom.xml first (to cache dependencies)
-COPY pom.xml ./
+# Copy POM first for dependency caching
+COPY pom.xml .
 
-# Download dependencies without compiling (caching optimization)
+# Download dependencies
+RUN mvn -B dependency:go-offline
 
-# Copy the application source code
-COPY src ./src
+# Copy source code
+COPY srdocekrc ./src
+
+# Build Spring Boot WAR
+RUN mvn -B clean package -Dmaven.test.skip=true
 
 
-# Package the Spring Boot application, skipping tests
-RUN mvn clean install  -Dmaven.test.skip=true
+# Stage 2: Runtime
+FROM eclipse-temurin:17-jre-jammy
 
-# Define the command to run your application
-CMD ["java", "-jar", "./target/ecr-now.war"]
+WORKDIR /java-app
+
+# Copy executable WAR from build stage
+COPY --from=build /java-app/target/ecr-now.war ./ecr-now.war
+
+EXPOSE 8080
+
+# Start application
+ENTRYPOINT ["java", "-jar", "ecr-now.war"]
